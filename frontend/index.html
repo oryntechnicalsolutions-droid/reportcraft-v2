@@ -1,0 +1,3085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reportcraft — Build reports from your data</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- File parsing & export libraries -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth.js/1.7.2/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/docx/8.5.0/docx.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.3/chart.umd.min.js"></script>
+
+<style>
+/* ============================================================
+   REPORTCRAFT — DESIGN SYSTEM
+   Metaphor: a drafting table. Tools are quiet instruments;
+   the document itself (paper) is the only bright white surface.
+   ============================================================ */
+
+:root{
+  /* Color */
+  --ink:        #1B1D23;
+  --ink-soft:   #4B4F5B;
+  --paper:      #FFFFFF;
+  --canvas:     #EDEBE4;   /* the "desk" surface behind the paper */
+  --surface:    #FAF9F6;   /* app chrome background */
+  --panel:      #F3F1EB;
+  --border:     #DEDACF;
+  --border-soft:#E8E5DC;
+  --accent:     #4A5FE8;
+  --accent-ink: #FFFFFF;
+  --accent-soft:#EEF0FD;
+  --success:    #1F9D6B;
+  --success-soft:#E7F5EE;
+  --danger:     #D6483E;
+  --danger-soft:#FBEAE8;
+  --warn:       #B8780A;
+  --warn-soft:  #FBF1E1;
+
+  /* Type */
+  --font-ui:    'Inter', system-ui, -apple-system, sans-serif;
+  --font-doc:   'Source Serif 4', Georgia, serif;
+  --font-mono:  'JetBrains Mono', ui-monospace, monospace;
+
+  /* Scale */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 2px rgba(27,29,35,0.06);
+  --shadow-md: 0 4px 16px rgba(27,29,35,0.08);
+  --shadow-lg: 0 12px 40px rgba(27,29,35,0.14);
+  --shadow-paper: 0 1px 1px rgba(27,29,35,0.04), 0 12px 32px rgba(27,29,35,0.10), 0 2px 6px rgba(27,29,35,0.06);
+}
+
+*{ box-sizing: border-box; }
+html,body{ margin:0; padding:0; }
+body{
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--surface);
+  -webkit-font-smoothing: antialiased;
+}
+img{ max-width:100%; display:block; }
+button{ font-family: inherit; }
+a{ color: var(--accent); text-decoration: none; }
+
+::selection{ background: var(--accent-soft); color: var(--ink); }
+
+:focus-visible{
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+/* ---------- Buttons ---------- */
+.btn{
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.06s ease;
+}
+.btn:active{ transform: translateY(1px); }
+
+.btn-primary{ background: var(--ink); color: #fff; }
+.btn-primary:hover{ background: #000; }
+
+.btn-accent{ background: var(--accent); color: #fff; }
+.btn-accent:hover{ background: #3b4ed1; }
+
+.btn-ghost{ background: transparent; color: var(--ink-soft); border-color: var(--border); }
+.btn-ghost:hover{ background: var(--panel); color: var(--ink); }
+
+.btn-outline{ background: transparent; color: var(--ink); border-color: var(--ink); }
+.btn-outline:hover{ background: var(--ink); color: #fff; }
+
+.btn-danger-ghost{ background: transparent; color: var(--danger); border-color: var(--danger-soft); }
+.btn-danger-ghost:hover{ background: var(--danger-soft); }
+
+.btn-sm{ padding: 6px 11px; font-size: 12.5px; }
+.btn-lg{ padding: 13px 24px; font-size: 15px; }
+.btn-block{ width: 100%; justify-content: center; }
+.btn[disabled]{ opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- Form elements ---------- */
+.field{ margin-bottom: 16px; }
+.field label{
+  display:block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft);
+  margin-bottom: 6px; letter-spacing: 0.01em;
+}
+.field input, .field select, .field textarea{
+  width: 100%; font-family: var(--font-ui); font-size: 14px;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: #fff; color: var(--ink);
+}
+.field input:focus, .field select:focus, .field textarea:focus{
+  border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.field-hint{ font-size: 12px; color: var(--ink-soft); margin-top: 5px; opacity: 0.8; }
+.field-error{ font-size: 12px; color: var(--danger); margin-top: 5px; }
+
+/* ---------- Badges / pills ---------- */
+.badge{
+  display:inline-flex; align-items:center; gap:4px;
+  font-size: 11.5px; font-weight: 700; letter-spacing: 0.02em;
+  padding: 3px 9px; border-radius: 100px; text-transform: uppercase;
+}
+.badge-accent{ background: var(--accent-soft); color: var(--accent); }
+.badge-success{ background: var(--success-soft); color: var(--success); }
+.badge-warn{ background: var(--warn-soft); color: var(--warn); }
+.badge-danger{ background: var(--danger-soft); color: var(--danger); }
+.badge-neutral{ background: var(--panel); color: var(--ink-soft); }
+
+/* ---------- Cards ---------- */
+.card{
+  background: #fff; border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
+}
+
+/* ---------- Toast ---------- */
+.toast{
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 500;
+  padding: 11px 18px; border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+  z-index: 999; animation: toast-in 0.2s ease;
+}
+.toast.toast-success{ background: var(--success); }
+.toast.toast-error{ background: var(--danger); }
+@keyframes toast-in{ from{ opacity:0; transform: translate(-50%, 8px);} to{opacity:1; transform: translate(-50%,0);} }
+
+/* ---------- Modal ---------- */
+.modal-overlay{
+  position: fixed; inset:0; background: rgba(27,29,35,0.45);
+  display:flex; align-items:center; justify-content:center; z-index: 1000;
+  animation: fade-in 0.15s ease;
+}
+@keyframes fade-in{ from{opacity:0;} to{opacity:1;} }
+.modal{
+  background:#fff; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+  width: min(560px, 92vw); max-height: 86vh; overflow:auto; padding: 28px;
+}
+
+/* ---------- Utility ---------- */
+.muted{ color: var(--ink-soft); }
+.mono{ font-family: var(--font-mono); }
+.text-center{ text-align:center; }
+.flex{ display:flex; }
+.flex-col{ display:flex; flex-direction:column; }
+.gap-8{ gap:8px; } .gap-12{ gap:12px; } .gap-16{ gap:16px; } .gap-24{ gap:24px; }
+.items-center{ align-items:center; }
+.justify-between{ justify-content:space-between; }
+.w-full{ width:100%; }
+/* ============================================================
+   PAGE LAYOUTS — landing, auth, dashboard, billing, admin
+   ============================================================ */
+
+.nav{
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 18px 40px; border-bottom: 1px solid var(--border-soft);
+  background: var(--surface);
+}
+.nav-left{ display:flex; align-items:center; gap:10px; cursor:pointer; }
+.nav-left svg{ color: var(--accent); }
+.nav-left .brand{ font-weight: 800; font-size: 16px; letter-spacing: -0.01em; }
+.nav-links{ display:flex; align-items:center; gap: 28px; }
+.nav-links a{ color: var(--ink-soft); font-weight: 600; font-size: 14px; cursor:pointer; }
+.nav-links a:hover{ color: var(--ink); }
+.nav-actions{ display:flex; align-items:center; gap:10px; }
+.nav-credits{
+  display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600;
+  background: var(--accent-soft); color: var(--accent); padding: 7px 13px; border-radius: 100px;
+}
+
+/* ---------- Landing ---------- */
+.hero{
+  background: var(--canvas);
+  padding: 88px 40px 110px;
+  display:flex; flex-direction:column; align-items:center; text-align:center;
+  position: relative; overflow:hidden;
+}
+.hero-eyebrow{
+  font-family: var(--font-mono); font-size: 12.5px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-soft); margin-bottom: 18px;
+}
+.hero h1{
+  font-family: var(--font-doc); font-weight: 700; letter-spacing: -0.01em;
+  font-size: clamp(36px, 5.4vw, 64px); line-height: 1.04; max-width: 880px; margin: 0 0 22px;
+}
+.hero h1 em{ font-style: italic; color: var(--accent); }
+.hero p.lead{ font-size: 18px; color: var(--ink-soft); max-width: 560px; margin: 0 0 36px; line-height:1.55; }
+.hero-actions{ display:flex; gap:12px; margin-bottom: 64px; }
+
+.hero-mock{
+  width: min(880px, 92vw); background: #fff; border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-paper); overflow:hidden; border: 1px solid var(--border-soft);
+}
+.hero-mock-bar{
+  display:flex; align-items:center; gap:8px; padding: 12px 16px; border-bottom:1px solid var(--border-soft); background: var(--panel);
+}
+.hero-mock-dot{ width:9px; height:9px; border-radius:50%; background: var(--border); }
+.hero-mock-body{ display:flex; min-height: 280px; }
+.hero-mock-rail{ width: 160px; border-right:1px solid var(--border-soft); padding: 16px; background: var(--surface); }
+.hero-mock-rail .rail-block{ height: 10px; background: var(--border-soft); border-radius: 4px; margin-bottom: 10px; }
+.hero-mock-rail .rail-block:nth-child(2){ width: 70%; }
+.hero-mock-page{ flex:1; padding: 28px 36px; background: var(--canvas); display:flex; align-items:center; justify-content:center; }
+.hero-mock-paper{ width: 100%; max-width: 340px; background:#fff; border-radius: 6px; box-shadow: var(--shadow-md); padding: 24px; }
+.hero-mock-paper .ph-title{ height: 16px; width: 70%; background: var(--ink); opacity:0.85; border-radius:3px; margin-bottom:14px; }
+.hero-mock-paper .ph-line{ height: 8px; background: var(--border-soft); border-radius:3px; margin-bottom: 8px; }
+.hero-mock-paper .ph-line.short{ width: 60%; }
+.hero-mock-paper .ph-chart{ height: 70px; background: linear-gradient(180deg, var(--accent-soft), transparent); border:1px solid var(--border-soft); border-radius: 6px; margin: 14px 0; display:flex; align-items:flex-end; gap:6px; padding: 8px; }
+.hero-mock-paper .ph-chart i{ flex:1; background: var(--accent); border-radius: 2px 2px 0 0; opacity:0.8; }
+
+.section{ padding: 90px 40px; max-width: 1140px; margin: 0 auto; }
+.section-head{ text-align:center; max-width: 600px; margin: 0 auto 56px; }
+.section-eyebrow{ font-family: var(--font-mono); font-size:12px; letter-spacing:0.08em; text-transform:uppercase; color:var(--accent); margin-bottom:12px; }
+.section-head h2{ font-family: var(--font-doc); font-size: 34px; font-weight:700; margin: 0 0 12px; }
+.section-head p{ color: var(--ink-soft); font-size: 16px; line-height:1.6; }
+
+.features-grid{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.feature-card{ padding: 28px; border-radius: var(--radius-lg); border:1px solid var(--border-soft); background:#fff; }
+.feature-icon{ width:38px; height:38px; border-radius:10px; background: var(--accent-soft); color:var(--accent); display:flex; align-items:center; justify-content:center; margin-bottom:18px; }
+.feature-card h3{ font-size: 16.5px; margin: 0 0 8px; }
+.feature-card p{ font-size: 14px; color: var(--ink-soft); line-height: 1.6; margin:0; }
+
+.pricing-grid{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items:stretch; }
+.price-card{
+  border: 1px solid var(--border-soft); border-radius: var(--radius-lg); padding: 30px 26px;
+  background:#fff; display:flex; flex-direction:column; position:relative;
+}
+.price-card.featured{ border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.price-card .price-badge{ position:absolute; top:-12px; left:26px; }
+.price-card .price-label{ font-weight:700; font-size:14px; color:var(--ink-soft); margin-bottom: 6px; }
+.price-card .price-amount{ font-family: var(--font-doc); font-size: 42px; font-weight:700; margin-bottom: 4px; }
+.price-card .price-amount span{ font-size: 15px; font-family: var(--font-ui); font-weight:600; color: var(--ink-soft); }
+.price-card .price-sub{ font-size: 13px; color: var(--ink-soft); margin-bottom: 22px; }
+.price-card ul{ list-style:none; padding:0; margin: 0 0 26px; flex:1; }
+.price-card li{ font-size: 13.5px; padding: 7px 0; display:flex; gap:8px; color: var(--ink-soft); }
+.price-card li svg{ color: var(--success); flex-shrink:0; margin-top:1px; }
+
+.free-tier-banner{
+  display:flex; align-items:center; justify-content:space-between; gap: 24px;
+  background: var(--ink); color:#fff; border-radius: var(--radius-lg); padding: 28px 34px; margin-bottom: 40px;
+}
+.free-tier-banner h3{ margin:0 0 4px; font-size:17px; }
+.free-tier-banner p{ margin:0; color: rgba(255,255,255,0.7); font-size: 13.5px; }
+
+.footer{ border-top:1px solid var(--border-soft); padding: 36px 40px; text-align:center; color: var(--ink-soft); font-size:13px; }
+
+/* ---------- Auth ---------- */
+.auth-wrap{ min-height: 100vh; display:flex; align-items:center; justify-content:center; background: var(--canvas); padding: 24px; }
+.auth-card{ width: 100%; max-width: 400px; background:#fff; border-radius: var(--radius-lg); box-shadow: var(--shadow-paper); padding: 38px 36px; }
+.auth-card .auth-logo{ display:flex; align-items:center; gap:8px; margin-bottom: 28px; cursor:pointer; }
+.auth-card h1{ font-family: var(--font-doc); font-size: 26px; margin: 0 0 6px; }
+.auth-card .auth-sub{ color: var(--ink-soft); font-size: 14px; margin: 0 0 28px; }
+.auth-switch{ text-align:center; font-size: 13.5px; color: var(--ink-soft); margin-top: 18px; }
+.auth-switch a{ font-weight:600; cursor:pointer; }
+.auth-banner-error{
+  background: var(--danger-soft); color: var(--danger); font-size: 13px; padding: 10px 14px;
+  border-radius: var(--radius-sm); margin-bottom: 18px;
+}
+.auth-demo-note{ font-size:12px; color:var(--ink-soft); background:var(--panel); border-radius:var(--radius-sm); padding:10px 12px; margin-top:18px; line-height:1.5; }
+
+/* ---------- App shell (logged-in pages) ---------- */
+.app-shell{ min-height: 100vh; display:flex; flex-direction:column; }
+.app-body{ flex:1; }
+
+/* ---------- Dashboard ---------- */
+.dash-wrap{ max-width: 1080px; margin: 0 auto; padding: 44px 40px 80px; }
+.dash-head{ display:flex; align-items:flex-end; justify-content:space-between; margin-bottom: 30px; }
+.dash-head h1{ font-family: var(--font-doc); font-size: 30px; margin: 0 0 4px; }
+.dash-head p{ color: var(--ink-soft); margin:0; font-size: 14px; }
+
+.stat-row{ display:grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 36px; }
+.stat-card{ background:#fff; border:1px solid var(--border-soft); border-radius: var(--radius-lg); padding: 20px 22px; }
+.stat-card .stat-label{ font-size:12px; color: var(--ink-soft); text-transform:uppercase; letter-spacing:0.04em; font-weight:600; margin-bottom:8px; }
+.stat-card .stat-value{ font-family: var(--font-doc); font-size: 28px; font-weight:700; display:flex; align-items:baseline; gap:8px; }
+.stat-card .stat-value small{ font-family: var(--font-ui); font-size:13px; font-weight:600; color: var(--ink-soft); }
+.stat-card .stat-action{ margin-top: 10px; }
+
+.reports-grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(230px,1fr)); gap: 18px; }
+.report-card{
+  background:#fff; border:1px solid var(--border-soft); border-radius: var(--radius-lg); padding: 0; overflow:hidden;
+  cursor:pointer; transition: box-shadow 0.15s ease, transform 0.1s ease;
+}
+.report-card:hover{ box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.report-thumb{ height: 110px; background: var(--canvas); position:relative; display:flex; align-items:center; justify-content:center; }
+.report-thumb .thumb-paper{ width: 60px; height: 78px; background:#fff; border-radius:3px; box-shadow: var(--shadow-sm); position:relative; }
+.report-thumb .thumb-paper i{ position:absolute; left:8px; right:8px; height:3px; background: var(--border-soft); border-radius:2px; }
+.report-card-body{ padding: 14px 16px; }
+.report-card-title{ font-weight:600; font-size: 14px; margin-bottom: 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.report-card-meta{ font-size:12px; color: var(--ink-soft); display:flex; justify-content:space-between; align-items:center; }
+.report-card-delete{ opacity:0; transition: opacity 0.15s; color: var(--danger); background:none; border:none; cursor:pointer; padding:2px; }
+.report-card:hover .report-card-delete{ opacity:1; }
+
+.empty-state{ text-align:center; padding: 60px 20px; color: var(--ink-soft); }
+.empty-state svg{ margin-bottom: 16px; opacity:0.5; }
+.empty-state p{ margin: 0 0 18px; font-size: 14px; }
+
+.new-report-card{
+  border: 1.5px dashed var(--border); border-radius: var(--radius-lg); display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:8px; min-height: 178px; cursor:pointer; color: var(--ink-soft);
+  transition: border-color 0.15s, color 0.15s;
+}
+.new-report-card:hover{ border-color: var(--accent); color: var(--accent); }
+.new-report-card span{ font-size: 13px; font-weight:600; }
+
+/* ---------- Billing ---------- */
+.billing-wrap{ max-width: 880px; margin: 0 auto; padding: 44px 40px 80px; }
+.billing-wrap h1{ font-family: var(--font-doc); font-size: 28px; margin: 0 0 6px; }
+.balance-card{
+  display:flex; align-items:center; justify-content:space-between; background: var(--ink); color:#fff;
+  border-radius: var(--radius-lg); padding: 26px 30px; margin: 24px 0 40px;
+}
+.balance-card .balance-num{ font-family: var(--font-doc); font-size: 38px; font-weight:700; }
+.balance-card .balance-label{ font-size: 12.5px; color: rgba(255,255,255,0.65); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px; }
+
+.pkg-grid{ display:grid; grid-template-columns: repeat(3,1fr); gap: 18px; margin-bottom: 44px; }
+.pkg-card{
+  border: 1.5px solid var(--border-soft); border-radius: var(--radius-lg); padding: 22px; cursor:pointer;
+  transition: border-color 0.15s, box-shadow 0.15s; background:#fff; position:relative;
+}
+.pkg-card.selected{ border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pkg-card .pkg-badge{ position:absolute; top:-11px; right: 16px; }
+.pkg-card .pkg-reports{ font-weight:700; font-size:15px; margin-bottom:4px; }
+.pkg-card .pkg-price{ font-family: var(--font-doc); font-size:26px; font-weight:700; }
+.pkg-card .pkg-perunit{ font-size:12px; color:var(--ink-soft); margin-top:4px; }
+
+.method-tabs{ display:flex; gap:8px; margin-bottom: 22px; border-bottom: 1px solid var(--border-soft); }
+.method-tab{
+  padding: 11px 4px; margin-right: 22px; font-weight:600; font-size:14px; color:var(--ink-soft);
+  border-bottom: 2px solid transparent; cursor:pointer; background:none; border-top:none; border-left:none; border-right:none;
+}
+.method-tab.active{ color: var(--ink); border-bottom-color: var(--accent); }
+.method-panel{ background:#fff; border:1px solid var(--border-soft); border-radius: var(--radius-lg); padding: 26px; }
+.method-row{ display:flex; align-items:center; gap:10px; font-size: 13.5px; color: var(--ink-soft); margin-bottom: 18px; padding: 10px 14px; background: var(--panel); border-radius: var(--radius-sm); }
+
+.tx-table{ width:100%; border-collapse: collapse; font-size: 13.5px; }
+.tx-table th{ text-align:left; font-size:11.5px; text-transform:uppercase; letter-spacing:0.04em; color:var(--ink-soft); padding: 8px 12px; border-bottom: 1px solid var(--border-soft); }
+.tx-table td{ padding: 12px; border-bottom: 1px solid var(--border-soft); }
+.tx-table tr:last-child td{ border-bottom:none; }
+
+/* ---------- Admin ---------- */
+.admin-wrap{ max-width: 980px; margin:0 auto; padding: 44px 40px 80px; }
+.admin-wrap h1{ font-family: var(--font-doc); font-size: 28px; margin:0 0 6px; }
+.admin-card{ background:#fff; border:1px solid var(--border-soft); border-radius: var(--radius-lg); padding: 18px 22px; margin-bottom: 14px; display:flex; align-items:center; justify-content:space-between; gap: 20px; }
+.admin-card .admin-info{ flex:1; }
+.admin-card .admin-info .who{ font-weight:600; font-size:14px; }
+.admin-card .admin-info .meta{ font-size: 12.5px; color: var(--ink-soft); margin-top:3px; }
+.admin-actions{ display:flex; gap:8px; flex-shrink:0; }
+
+@media (max-width: 880px){
+  .features-grid, .pricing-grid, .pkg-grid, .stat-row{ grid-template-columns: 1fr; }
+  .nav-links{ display:none; }
+  .hero{ padding: 60px 20px 70px; }
+  .section{ padding: 60px 20px; }
+}
+/* ============================================================
+   BUILDER — the drafting-table workspace
+   ============================================================ */
+
+.builder-shell{ height: 100vh; display:flex; flex-direction:column; }
+
+.builder-topbar{
+  display:flex; align-items:center; justify-content:space-between;
+  padding: 10px 20px; border-bottom: 1px solid var(--border-soft); background: var(--surface); flex-shrink:0;
+}
+.builder-topbar-left{ display:flex; align-items:center; gap: 14px; }
+.builder-back{ display:flex; align-items:center; gap:6px; color: var(--ink-soft); font-size:13.5px; font-weight:600; cursor:pointer; }
+.builder-back:hover{ color: var(--ink); }
+.project-name-input{
+  font-family: var(--font-doc); font-size: 16px; font-weight:600; border:none; background:transparent;
+  padding: 5px 8px; border-radius: 6px; min-width: 200px;
+}
+.project-name-input:hover, .project-name-input:focus{ background: var(--panel); outline:none; }
+.builder-topbar-right{ display:flex; align-items:center; gap:10px; }
+.save-indicator{ font-size:12px; color: var(--ink-soft); display:flex; align-items:center; gap:5px; }
+
+.builder-workspace{ flex:1; display:flex; overflow:hidden; }
+
+.rail{ background: var(--surface); overflow-y:auto; flex-shrink:0; }
+.rail-left{ width: 250px; border-right: 1px solid var(--border-soft); padding: 18px 16px; }
+.rail-right{ width: 280px; border-left: 1px solid var(--border-soft); padding: 18px 16px; }
+
+.rail-section{ margin-bottom: 26px; }
+.rail-title{ font-size:11.5px; text-transform:uppercase; letter-spacing:0.05em; color: var(--ink-soft); font-weight:700; margin: 0 0 12px; }
+
+.dropzone{
+  border: 1.5px dashed var(--border); border-radius: var(--radius-md); padding: 20px 14px;
+  text-align:center; cursor:pointer; transition: border-color 0.15s, background 0.15s; color: var(--ink-soft);
+}
+.dropzone:hover, .dropzone.dragover{ border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.dropzone svg{ margin-bottom:8px; }
+.dropzone p{ margin: 0; font-size: 13px; line-height:1.5; }
+.dropzone-sub{ font-family: var(--font-mono); font-size: 11px !important; margin-top:4px !important; opacity:0.7; }
+
+.source-list{ list-style:none; padding:0; margin: 12px 0 0; display:flex; flex-direction:column; gap:6px; }
+.source-item{
+  display:flex; align-items:center; gap:8px; padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--panel); font-size:12.5px; cursor:pointer; transition: background 0.12s;
+}
+.source-item:hover{ background: var(--accent-soft); }
+.source-item .src-icon{ color: var(--accent); flex-shrink:0; }
+.source-item .src-name{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.source-item .src-remove{ color: var(--ink-soft); background:none; border:none; cursor:pointer; flex-shrink:0; padding:2px; }
+.source-item .src-remove:hover{ color: var(--danger); }
+
+.block-palette{ display:grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.palette-btn{
+  display:flex; flex-direction:column; align-items:center; gap:6px; padding: 12px 6px;
+  border: 1px solid var(--border-soft); border-radius: var(--radius-md); background:#fff; cursor:grab;
+  font-size: 11.5px; font-weight:600; color: var(--ink-soft); transition: border-color 0.12s, color 0.12s;
+}
+.palette-btn:hover{ border-color: var(--accent); color: var(--accent); }
+.palette-btn:active{ cursor:grabbing; }
+.palette-icon{ font-size: 16px; line-height:1; font-family: var(--font-doc); }
+
+.outline-list{ list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:3px; }
+.outline-empty{ font-size:12.5px; color: var(--ink-soft); padding: 8px 4px; }
+.outline-item{
+  display:flex; align-items:center; gap:8px; padding: 7px 9px; border-radius: var(--radius-sm);
+  font-size: 12.5px; cursor:pointer; color: var(--ink-soft);
+}
+.outline-item:hover{ background: var(--panel); }
+.outline-item.active{ background: var(--accent-soft); color: var(--accent); font-weight:600; }
+.outline-item .outline-type{ font-family: var(--font-mono); font-size:10px; opacity:0.6; flex-shrink:0; }
+.outline-item .outline-label{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* ---------- Canvas (the "desk") ---------- */
+.canvas-area{ flex:1; background: var(--canvas); overflow:auto; position:relative; }
+.canvas-scroll{ min-height:100%; display:flex; justify-content:center; padding: 48px 24px 120px; }
+
+.paper{
+  width: 760px; min-height: 1000px; background: var(--paper);
+  box-shadow: var(--shadow-paper); border-radius: 3px; flex-shrink:0;
+  font-family: var(--font-doc); color: var(--ink);
+}
+.paper-blocks{ padding: 64px 72px; min-height: 1000px; }
+
+.block-wrap{
+  position: relative; margin-bottom: 4px; border-radius: 4px;
+  transition: background 0.1s;
+}
+.block-wrap:hover{ background: rgba(74,95,232,0.04); }
+.block-wrap.selected{ box-shadow: 0 0 0 2px var(--accent); background: rgba(74,95,232,0.04); }
+.block-wrap .block-toolbar{
+  position:absolute; top:-32px; right:0; display:none; gap:2px; background: var(--ink); border-radius: 6px;
+  padding: 3px; box-shadow: var(--shadow-md); z-index:5;
+}
+.block-wrap:hover .block-toolbar, .block-wrap.selected .block-toolbar{ display:flex; }
+.block-toolbar button{
+  background:none; border:none; color:#fff; opacity:0.75; cursor:pointer; padding: 5px 7px; border-radius:4px; font-size:11px;
+}
+.block-toolbar button:hover{ opacity:1; background: rgba(255,255,255,0.15); }
+
+.block-content{ padding: 6px 8px; outline:none; }
+.block-content[contenteditable="true"]:focus{ outline: none; }
+.block-content.empty-placeholder:before{ content: attr(data-placeholder); color: #B8B4A8; }
+
+/* block type specific */
+.b-heading h1, .b-heading h2, .b-heading h3{ margin:0; line-height:1.25; }
+.b-text p{ margin:0; line-height:1.65; font-size:15px; }
+.b-divider hr{ border:none; border-top: 1px solid var(--border); margin: 8px 0; }
+.b-pagebreak{ display:flex; align-items:center; gap:10px; color:#B8B4A8; font-family: var(--font-ui); font-size:11px; text-transform:uppercase; letter-spacing:0.06em; }
+.b-pagebreak::before, .b-pagebreak::after{ content:''; flex:1; border-top:1px dashed var(--border); }
+
+table.report-table{ width:100%; border-collapse: collapse; font-family: var(--font-ui); font-size: 13px; }
+table.report-table th, table.report-table td{ border: 1px solid var(--border-soft); padding: 7px 10px; text-align:left; }
+table.report-table th{ background: var(--panel); font-weight:700; font-size:11.5px; text-transform:uppercase; letter-spacing:0.02em; }
+table.report-table tr:nth-child(even) td{ background: #FBFAF7; }
+
+.b-kpi{ display:flex; gap: 24px; }
+.kpi-item{ flex:1; text-align:center; padding: 14px 8px; background: var(--panel); border-radius: 8px; }
+.kpi-value{ font-family: var(--font-doc); font-size: 26px; font-weight:700; }
+.kpi-label{ font-family: var(--font-ui); font-size: 11px; color: var(--ink-soft); text-transform:uppercase; letter-spacing:0.03em; margin-top:4px; }
+
+.b-image img{ width:100%; border-radius: 4px; }
+.b-image .image-placeholder{
+  background: var(--panel); border: 1.5px dashed var(--border); border-radius: 6px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; padding: 40px;
+  color: var(--ink-soft); font-family: var(--font-ui); font-size: 13px; cursor:pointer; gap:8px;
+}
+
+.b-chart canvas{ max-width:100%; }
+
+.drag-ghost{ opacity:0.4; }
+.drop-indicator{ height:3px; background: var(--accent); border-radius:2px; margin: 2px 0; }
+
+/* ---------- Inspector ---------- */
+.inspector-empty{ color: var(--ink-soft); font-size: 13px; padding: 10px 4px; line-height:1.6; }
+.insp-group{ margin-bottom: 20px; }
+.insp-label{ font-size:11.5px; font-weight:700; color: var(--ink-soft); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:8px; }
+.insp-row{ display:flex; gap:6px; flex-wrap:wrap; }
+.insp-btn{
+  flex:1; min-width:0; padding: 8px 6px; border:1px solid var(--border-soft); border-radius: var(--radius-sm);
+  background:#fff; font-size:12px; font-weight:600; cursor:pointer; color: var(--ink-soft); text-align:center;
+}
+.insp-btn.active{ border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.insp-btn:hover{ border-color: var(--accent); }
+.insp-color-row{ display:flex; gap:6px; }
+.insp-swatch{ width:26px; height:26px; border-radius:50%; border:2px solid #fff; box-shadow: 0 0 0 1px var(--border); cursor:pointer; }
+.insp-swatch.active{ box-shadow: 0 0 0 2px var(--accent); }
+.insp-delete-block{ width:100%; }
+
+.export-menu-item{
+  display:block; width:100%; text-align:left; padding: 9px 10px; border-radius: 6px;
+  background:none; border:none; font-size: 13.5px; font-weight:500; color: var(--ink);
+  cursor:pointer; font-family: var(--font-ui);
+}
+.export-menu-item:hover{ background: var(--panel); }
+
+@media (max-width: 1100px){
+  .rail-right{ display:none; }
+}
+
+/* ============================================================
+   ENTERPRISE — team management, branding studio, inquiry form
+   ============================================================ */
+
+.price-card.enterprise{
+  background: var(--ink); color: #fff; border-color: var(--ink);
+}
+.price-card.enterprise .price-label{ color: rgba(255,255,255,0.6); }
+.price-card.enterprise .price-amount{ font-size: 28px; }
+.price-card.enterprise .price-sub{ color: rgba(255,255,255,0.55); }
+.price-card.enterprise li{ color: rgba(255,255,255,0.75); }
+.price-card.enterprise li svg{ color: #6FE3A8; }
+
+.inquiry-modal .field input, .inquiry-modal .field textarea{ background:#fff; }
+
+.team-wrap{ max-width: 880px; margin:0 auto; padding: 44px 40px 80px; }
+.team-wrap h1{ font-family: var(--font-doc); font-size: 28px; margin: 0 0 6px; }
+
+.team-pool-card{
+  display:flex; align-items:center; justify-content:space-between; background: var(--ink); color:#fff;
+  border-radius: var(--radius-lg); padding: 26px 30px; margin: 24px 0 36px;
+}
+.team-pool-card .pool-num{ font-family: var(--font-doc); font-size: 34px; font-weight:700; }
+.team-pool-card .pool-label{ font-size: 12.5px; color: rgba(255,255,255,0.65); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px; }
+
+.member-row{
+  display:flex; align-items:center; justify-content:space-between; gap: 16px;
+  padding: 14px 18px; border: 1px solid var(--border-soft); border-radius: var(--radius-md);
+  background:#fff; margin-bottom: 8px;
+}
+.member-avatar{
+  width: 34px; height:34px; border-radius:50%; background: var(--accent-soft); color:var(--accent);
+  display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex-shrink:0;
+}
+.member-info{ flex:1; }
+.member-name{ font-weight:600; font-size:13.5px; }
+.member-email{ font-size:12px; color: var(--ink-soft); }
+.member-owner-badge{ font-size:11px; }
+
+.invite-row{ display:flex; gap:8px; margin-bottom: 28px; }
+.invite-row input{ flex:1; }
+
+.branding-section{ margin-top: 40px; }
+.branding-grid{ display:grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.branding-field-group{ margin-bottom:22px; }
+.logo-upload-zone{
+  border: 1.5px dashed var(--border); border-radius: var(--radius-md); padding: 24px;
+  text-align:center; cursor:pointer; color: var(--ink-soft); font-size:13px; transition: border-color .15s;
+}
+.logo-upload-zone:hover{ border-color: var(--accent); color:var(--accent); }
+.logo-preview{ max-height: 60px; margin: 0 auto 10px; display:block; }
+
+.color-field-row{ display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+.color-field-row label{ flex:1; font-size:13px; font-weight:600; color: var(--ink-soft); margin-bottom:0; }
+.color-field-row input[type="color"]{
+  width: 38px; height:38px; border-radius:8px; border:1px solid var(--border); cursor:pointer; padding:2px;
+}
+.color-field-row input[type="text"]{ width: 100px; font-family: var(--font-mono); font-size:12.5px; }
+
+.font-select-grid{ display:grid; grid-template-columns: repeat(3,1fr); gap:8px; }
+.font-option{
+  padding: 14px 8px; border:1.5px solid var(--border-soft); border-radius: var(--radius-sm);
+  text-align:center; cursor:pointer; font-size:13px; background:#fff;
+}
+.font-option.active{ border-color: var(--accent); background: var(--accent-soft); }
+
+.branding-preview-card{
+  border: 1px solid var(--border-soft); border-radius: var(--radius-lg); padding: 28px;
+  background:#fff; position:sticky; top:20px;
+}
+.branding-preview-paper{
+  border-radius: 6px; box-shadow: var(--shadow-sm); padding: 24px; background:#fff;
+}
+.branding-preview-paper .bp-logo{ height: 28px; margin-bottom:16px; max-width:140px; }
+.branding-preview-paper .bp-title{ height:14px; width:65%; border-radius:3px; margin-bottom:12px; }
+.branding-preview-paper .bp-line{ height:7px; border-radius:3px; margin-bottom:7px; opacity:0.5; }
+.branding-preview-paper .bp-bar{ height: 60px; border-radius:6px; margin-top:14px; display:flex; align-items:flex-end; gap:5px; padding:8px; }
+.branding-preview-paper .bp-bar i{ flex:1; border-radius:2px 2px 0 0; }
+
+.custom-pack-card{
+  border: 1.5px dashed var(--border); border-radius: var(--radius-lg); padding: 22px;
+  text-align:center; color: var(--ink-soft); display:flex; flex-direction:column; align-items:center; justify-content:center;
+  cursor:pointer; transition: border-color .15s, color .15s;
+}
+.custom-pack-card:hover{ border-color: var(--accent); color: var(--accent); }
+
+@media (max-width: 880px){
+  .branding-grid{ grid-template-columns: 1fr; }
+}
+
+/* ---------- Advanced blocks (enterprise) ---------- */
+.b-coverpage{
+  min-height: 760px; display:flex; flex-direction:column; justify-content:center; align-items:flex-start;
+  padding: 40px 8px; position:relative;
+}
+.b-coverpage .cp-logo{ max-height:42px; margin-bottom:40px; }
+.b-coverpage .cp-title{ font-size:40px; font-weight:700; line-height:1.1; margin-bottom:14px; max-width:80%; }
+.b-coverpage .cp-subtitle{ font-size:17px; color: var(--ink-soft); max-width:70%; margin-bottom:30px; }
+.b-coverpage .cp-meta{ font-family: var(--font-ui); font-size:12.5px; color: var(--ink-soft); display:flex; gap:18px; }
+.b-coverpage .cp-accent-bar{ position:absolute; left:0; top:0; bottom:0; width:6px; }
+
+.b-section-numbered{ display:flex; align-items:baseline; gap:14px; margin: 10px 0; }
+.b-section-numbered .sn-number{
+  font-family: var(--font-ui); font-weight:800; font-size:13px; flex-shrink:0;
+  width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+}
+.b-section-numbered .sn-text{ font-family: var(--font-doc); font-size:21px; font-weight:700; }
+
+.b-appendix{
+  border-top: 2px solid var(--border); margin-top:24px; padding-top:18px;
+}
+.b-appendix .ap-label{ font-family: var(--font-ui); font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color: var(--ink-soft); font-weight:700; margin-bottom:10px; }
+.b-appendix .ap-content{ font-size:13px; color: var(--ink-soft); line-height:1.7; }
+</style>
+</head>
+<body>
+
+<div id="app" class="route-root"></div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+// Configure where the backend API lives. Change this if you deploy the
+// backend somewhere other than localhost:4000 (e.g. your production domain).
+window.__REPORTCRAFT_API_BASE__ = window.__REPORTCRAFT_API_BASE__ || 'http://localhost:4000/api';
+</script>
+
+<script>
+/* ============================================================
+   ROUTER
+   Simple hash-based router: #/landing #/login #/signup
+   #/dashboard #/builder/:id #/billing #/admin
+   Keeps this a static file — no server-side routing needed.
+   ============================================================ */
+
+const Router = {
+  routes: {},
+  currentUser: null,
+
+  register(path, renderFn){
+    this.routes[path] = renderFn;
+  },
+
+  async start(){
+    window.addEventListener('hashchange', () => this.resolve());
+    const [{ data:user }] = await Promise.all([
+      Backend.getCurrentUser(),
+      Backend.loadPackages(),
+    ]);
+    this.currentUser = user;
+    if(!window.location.hash){
+      window.location.hash = user ? '#/dashboard' : '#/landing';
+      // setting the hash triggers 'hashchange' -> resolve(), so don't double-call it here
+      return;
+    }
+    this.resolve();
+  },
+
+  async refreshUser(){
+    const { data:user } = await Backend.getCurrentUser();
+    this.currentUser = user;
+    return user;
+  },
+
+  navigate(path){
+    window.location.hash = path;
+  },
+
+  parseHash(){
+    const hash = window.location.hash.replace(/^#\//, '');
+    const [base, ...rest] = hash.split('/');
+    return { base: base || 'landing', params: rest };
+  },
+
+  async resolve(){
+    const { base, params } = this.parseHash();
+    await this.refreshUser();
+
+    const PROTECTED = ['dashboard','builder','billing','team'];
+    const ADMIN_ONLY = ['admin'];
+
+    if(PROTECTED.includes(base) && !this.currentUser){
+      window.location.hash = '#/login';
+      return;
+    }
+    if(ADMIN_ONLY.includes(base) && (!this.currentUser || !this.currentUser.isAdmin)){
+      window.location.hash = '#/dashboard';
+      return;
+    }
+    if((base === 'login' || base === 'signup') && this.currentUser){
+      window.location.hash = '#/dashboard';
+      return;
+    }
+
+    const renderFn = this.routes[base] || this.routes['landing'];
+    const root = document.getElementById('app');
+    root.innerHTML = '';
+    root.scrollTo?.(0,0);
+    window.scrollTo(0,0);
+    await renderFn(root, params);
+  }
+};
+
+function showToast(message, type='default'){
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = 'toast' + (type==='success' ? ' toast-success' : type==='error' ? ' toast-error' : '');
+  el.hidden = false;
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(()=>{ el.hidden = true; }, 3200);
+}
+
+function formatMoney(amount, currency='USD'){
+  return new Intl.NumberFormat('en-US', { style:'currency', currency, maximumFractionDigits:0 }).format(amount);
+}
+
+function formatDate(iso){
+  return new Date(iso).toLocaleDateString(undefined, { month:'short', day:'numeric', year:'numeric' });
+}
+
+function escapeHtml(str=''){
+  if(str === null || str === undefined) return '';
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Client-side ID generator for new blocks/sources before they're saved.
+// (Reports/transactions/users get real IDs from the database — this is only
+// for in-browser-only objects like report blocks, which are saved as part of
+// a report's JSON content rather than as their own DB rows.)
+function uid(prefix='id'){ return `${prefix}_${Math.random().toString(36).slice(2,10)}${Date.now().toString(36)}`; }
+
+// Stripe redirects back to '#/billing?stripe=success' or '...?stripe=cancelled'
+// after Checkout. There's no query-string concept in a hash route by default,
+// so we parse it out of the hash manually, once, right after navigation.
+function consumeStripeReturnParam(){
+  const hash = window.location.hash;
+  const match = hash.match(/\?stripe=(success|cancelled)/);
+  if(!match) return null;
+  window.history.replaceState(null, '', window.location.pathname + window.location.search + hash.replace(/\?stripe=(success|cancelled)/, ''));
+  return match[1];
+}
+/* ============================================================
+   API CLIENT
+   Talks to the real backend over HTTP. Same {data, error} shape
+   as the old localStorage mock, so the rest of the app (pages,
+   builder, exporters) didn't need to change when this replaced
+   mock-backend.js — only this object's internals changed.
+
+   Set API_BASE to wherever your backend is actually running.
+   ============================================================ */
+
+const API_BASE = window.__REPORTCRAFT_API_BASE__ || 'http://localhost:4000/api';
+
+async function apiFetch(path, options = {}) {
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+    const json = await res.json().catch(() => ({ data: null, error: 'Server returned an invalid response.' }));
+    if (!res.ok && !json.error) {
+      return { data: null, error: `Request failed (${res.status}).` };
+    }
+    return json;
+  } catch (err) {
+    console.error('[api]', path, err);
+    return { data: null, error: 'Could not reach the server. Check your connection and that the backend is running.' };
+  }
+}
+
+const Backend = {
+
+  // Packages are fetched once and cached — billing/landing pages read this synchronously
+  // after `Backend.loadPackages()` has been awaited once at app start.
+  CREDIT_PACKAGES: [],
+  FREE_REPORTS_PER_MONTH: 1, // overwritten by usage summary responses if the server config differs
+
+  async loadPackages(){
+    const { data, error } = await apiFetch('/packages');
+    if(!error && data) this.CREDIT_PACKAGES = data;
+    return { data, error };
+  },
+
+  // ---------------- AUTH ----------------
+  async signup({ name, email, password }){
+    return apiFetch('/auth/signup', { method:'POST', body:{ name, email, password } });
+  },
+  async login({ email, password }){
+    return apiFetch('/auth/login', { method:'POST', body:{ email, password } });
+  },
+  async logout(){
+    return apiFetch('/auth/logout', { method:'POST' });
+  },
+  async getCurrentUser(){
+    return apiFetch('/auth/me');
+  },
+
+  // ---------------- USAGE / CREDITS ----------------
+  async getUsageSummary(){
+    const result = await apiFetch('/usage');
+    if(result.data) this.FREE_REPORTS_PER_MONTH = result.data.freeLimit;
+    return result;
+  },
+  async consumeReportAllowance(){
+    return apiFetch('/usage/consume', { method:'POST' });
+  },
+
+  // ---------------- REPORTS ----------------
+  async listReports(){
+    return apiFetch('/reports');
+  },
+  async saveReport(_userId, report){
+    return apiFetch('/reports', { method:'POST', body:{ id: report.id, title: report.title, blocks: report.blocks, sources: report.sources } });
+  },
+  async deleteReport(_userId, reportId){
+    return apiFetch(`/reports/${reportId}`, { method:'DELETE' });
+  },
+
+  // ---------------- TRANSACTIONS / PAYMENTS ----------------
+  async listTransactions(){
+    return apiFetch('/transactions');
+  },
+  async listAllPendingTransactions(){
+    return apiFetch('/admin/transactions/pending');
+  },
+
+  // Stripe: real flow redirects to a hosted Checkout page. We open it in the
+  // same tab; the backend's success/cancel URLs point back to #/billing.
+  async payWithStripe(_userId, packageId){
+    const { data, error } = await apiFetch('/pay/stripe', { method:'POST', body:{ packageId } });
+    if(error) return { data:null, error };
+    window.location.href = data.checkoutUrl;
+    return { data:{ redirecting:true }, error:null };
+  },
+
+  async payWithMpesa(_userId, packageId, phoneNumber){
+    return apiFetch('/pay/mpesa', { method:'POST', body:{ packageId, phoneNumber } });
+  },
+
+  async submitBankTransfer(_userId, packageId, { reference, note }){
+    return apiFetch('/pay/bank', { method:'POST', body:{ packageId, reference, note } });
+  },
+
+  async approveTransaction(txId){
+    return apiFetch(`/admin/transactions/${txId}/approve`, { method:'POST' });
+  },
+  async rejectTransaction(txId, reason){
+    return apiFetch(`/admin/transactions/${txId}/reject`, { method:'POST', body:{ reason } });
+  },
+
+  // ---------------- ENTERPRISE ----------------
+  async submitEnterpriseInquiry({ companyName, contactEmail, estimatedReports, message }){
+    return apiFetch('/enterprise/inquire', { method:'POST', body:{ companyName, contactEmail, estimatedReports, message } });
+  },
+  async getTeam(){
+    return apiFetch('/enterprise/team');
+  },
+  async inviteTeamMember(email){
+    return apiFetch('/enterprise/team/invite', { method:'POST', body:{ email } });
+  },
+  async removeTeamMember(userId){
+    return apiFetch(`/enterprise/team/members/${userId}`, { method:'DELETE' });
+  },
+  async getBranding(){
+    return apiFetch('/enterprise/team/branding');
+  },
+  async saveBranding({ logoUrl, colors, fontFamily }){
+    return apiFetch('/enterprise/team/branding', { method:'POST', body:{ logoUrl, colors, fontFamily } });
+  },
+};
+/* ============================================================
+   LANDING PAGE
+   ============================================================ */
+
+function renderNav(activeUser, creditsOverride){
+  // For team/enterprise members, activeUser.credits is meaningless (the
+  // backend tracks personal credits separately from the shared team pool) —
+  // callers that already have a fresh usage summary should pass its
+  // `credits` value in explicitly. Falling back to activeUser.credits keeps
+  // this from crashing on pages that haven't been updated to pass it yet,
+  // even though that fallback will under-report for team members.
+  const credits = activeUser ? (creditsOverride ?? activeUser.credits) : null;
+  const isTeamMember = !!activeUser?.teamId;
+  return `
+  <header class="nav">
+    <div class="nav-left" data-nav="${activeUser ? 'dashboard' : 'landing'}">
+      ${LOGO_SVG}
+      <span class="brand">Reportcraft</span>
+    </div>
+    <nav class="nav-links">
+      ${!activeUser ? `
+        <a data-nav="landing#features">Features</a>
+        <a data-nav="landing#pricing">Pricing</a>
+      ` : `
+        <a data-nav="dashboard">My reports</a>
+        <a data-nav="billing">Billing</a>
+        ${isTeamMember ? `<a data-nav="team">Team</a>` : ''}
+        ${activeUser.isAdmin ? `<a data-nav="admin">Admin</a>` : ''}
+      `}
+    </nav>
+    <div class="nav-actions">
+      ${activeUser ? `
+        <span class="nav-credits">${creditIconSmall()} ${credits} credit${credits===1?'':'s'}${isTeamMember ? ' (team)' : ''}</span>
+        <button class="btn btn-ghost btn-sm" data-action="logout">Log out</button>
+      ` : `
+        <button class="btn btn-ghost" data-nav="login">Log in</button>
+        <button class="btn btn-primary" data-nav="signup">Sign up free</button>
+      `}
+    </div>
+  </header>`;
+}
+
+const LOGO_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 3h10l4 4v14H5V3z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15 3v4h4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 12h8M8 15h8M8 9h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+
+function creditIconSmall(){
+  return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+}
+
+function checkIcon(){
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+async function PageLanding(root){
+  root.innerHTML = `
+    <div class="app-shell">
+      ${renderNav(Router.currentUser)}
+      <div class="app-body">
+
+        <section class="hero">
+          <div class="hero-eyebrow">Spreadsheets and docs, in &mdash; polished report, out</div>
+          <h1>Turn raw data into a report worth <em>sending</em>.</h1>
+          <p class="lead">Drop in an Excel sheet or Word doc, build the report visually, and export it as a PDF, Word file, or spreadsheet in minutes — no design skills required.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary btn-lg" data-nav="signup">Start free — 1 report/month</button>
+            <button class="btn btn-ghost btn-lg" data-nav="landing#pricing">See pricing</button>
+          </div>
+
+          <div class="hero-mock">
+            <div class="hero-mock-bar">
+              <div class="hero-mock-dot"></div><div class="hero-mock-dot"></div><div class="hero-mock-dot"></div>
+            </div>
+            <div class="hero-mock-body">
+              <div class="hero-mock-rail">
+                <div class="rail-block"></div><div class="rail-block"></div><div class="rail-block"></div>
+                <div class="rail-block"></div><div class="rail-block"></div>
+              </div>
+              <div class="hero-mock-page">
+                <div class="hero-mock-paper">
+                  <div class="ph-title"></div>
+                  <div class="ph-line"></div>
+                  <div class="ph-line short"></div>
+                  <div class="ph-chart">
+                    <i style="height:40%"></i><i style="height:65%"></i><i style="height:50%"></i>
+                    <i style="height:85%"></i><i style="height:60%"></i><i style="height:72%"></i>
+                  </div>
+                  <div class="ph-line"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="features">
+          <div class="section-head">
+            <div class="section-eyebrow">How it works</div>
+            <h2>From file to finished report</h2>
+            <p>Reportcraft reads the data you already have and gives you a real layout tool — not just a template you fill in blindly.</p>
+          </div>
+          <div class="features-grid">
+            <div class="feature-card">
+              <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 4v12m0-12 4 4m-4-4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+              <h3>Import anything</h3>
+              <p>Pull tables straight from .xlsx, .xls, .csv files, or extract text and headings from a Word .docx — they land as ready-to-use blocks.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M10 10v10" stroke="currentColor" stroke-width="1.8"/></svg></div>
+              <h3>Build visually</h3>
+              <p>Drag in headings, tables, charts, stat rows and images onto a real page layout. See exactly what your reader will see, as you build it.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3v13m0 0-4-4m4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
+              <h3>Export everywhere</h3>
+              <p>One click to PDF for sharing, Word for further editing, or Excel to hand back the underlying numbers. All formats stay faithful to your layout.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="pricing">
+          <div class="section-head">
+            <div class="section-eyebrow">Pricing</div>
+            <h2>Pay only for the reports you make</h2>
+            <p>No subscription required. Every account gets one free report a month — buy a credit pack whenever you need more.</p>
+          </div>
+
+          <div class="free-tier-banner">
+            <div>
+              <h3>1 free report every month</h3>
+              <p>Every account, forever. No card required to start.</p>
+            </div>
+            <button class="btn btn-accent" data-nav="signup">Create free account</button>
+          </div>
+
+          <div class="pricing-grid">
+            ${Backend.CREDIT_PACKAGES.length === 0 ? `
+              <div class="price-card" style="grid-column: span 1; display:flex; align-items:center; justify-content:center; color:var(--ink-soft); font-size:13.5px; text-align:center; min-height:200px;">
+                Pricing is temporarily unavailable — please refresh the page or try again shortly.
+              </div>
+            ` : Backend.CREDIT_PACKAGES.map(pkg => `
+              <div class="price-card ${pkg.badge ? 'featured' : ''}">
+                ${pkg.badge ? `<span class="price-badge badge badge-accent">${pkg.badge}</span>` : ''}
+                <div class="price-label">${pkg.label}</div>
+                <div class="price-amount">${formatMoney(pkg.price, pkg.currency)}</div>
+                <div class="price-sub">${pkg.reports} report credits · ${formatMoney(pkg.price/pkg.reports,pkg.currency)}/report</div>
+                <ul>
+                  <li>${checkIcon()} ${pkg.reports} reports, use anytime</li>
+                  <li>${checkIcon()} All export formats included</li>
+                  <li>${checkIcon()} Credits never expire</li>
+                  <li>${checkIcon()} Pay by card, M-Pesa, or bank transfer</li>
+                </ul>
+                <button class="btn btn-outline btn-block" data-nav="signup">Get started</button>
+              </div>
+            `).join('')}
+            <div class="price-card enterprise">
+              <div class="price-label">Enterprise</div>
+              <div class="price-amount">Custom</div>
+              <div class="price-sub">Volume pricing, quoted for your team</div>
+              <ul>
+                <li>${checkIcon()} Custom credit package, any size</li>
+                <li>${checkIcon()} Team accounts with a shared credit pool</li>
+                <li>${checkIcon()} Your logo, colors, and fonts on every report</li>
+                <li>${checkIcon()} Cover pages, numbered sections, appendices</li>
+              </ul>
+              <button class="btn btn-primary btn-block" id="openEnterpriseInquiry">Talk to us</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+      <footer class="footer">Reportcraft — built for people who'd rather make the report than fight the formatting.</footer>
+    </div>
+  `;
+  bindNavHandlers(root);
+  root.querySelector('#openEnterpriseInquiry')?.addEventListener('click', () => openEnterpriseInquiryModal());
+}
+
+// Used from the landing pricing card, and also reachable from inside the app
+// (e.g. a logged-in user on the free tier who wants to go enterprise) — kept
+// as one shared function rather than duplicating the modal markup per page.
+function openEnterpriseInquiryModal(){
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal inquiry-modal">
+      <h3 style="margin:0 0 6px;">Tell us about your team</h3>
+      <p class="muted" style="font-size:13.5px; margin:0 0 20px;">We'll get back to you with a custom credit package and pricing — usually within one business day.</p>
+      <div id="inquiryError"></div>
+      <form id="inquiryForm">
+        <div class="field">
+          <label for="companyName">Company name</label>
+          <input type="text" id="companyName" required placeholder="Acme Inc.">
+        </div>
+        <div class="field">
+          <label for="contactEmail">Work email</label>
+          <input type="email" id="contactEmail" required placeholder="you@company.com">
+        </div>
+        <div class="field">
+          <label for="estimatedReports">Estimated reports per month</label>
+          <input type="number" id="estimatedReports" min="1" placeholder="e.g. 150">
+        </div>
+        <div class="field">
+          <label for="inquiryMessage">Anything else we should know? (optional)</label>
+          <textarea id="inquiryMessage" rows="3" placeholder="Team size, branding needs, etc."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="inquirySubmitBtn">Send inquiry</button>
+      </form>
+      <button class="btn btn-ghost btn-block" id="inquiryClose" style="margin-top:8px;">Cancel</button>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  overlay.addEventListener('click', (e) => { if(e.target === overlay) overlay.remove(); });
+  overlay.querySelector('#inquiryClose').addEventListener('click', () => overlay.remove());
+
+  overlay.querySelector('#inquiryForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = overlay.querySelector('#inquirySubmitBtn');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    const { data, error } = await Backend.submitEnterpriseInquiry({
+      companyName: overlay.querySelector('#companyName').value.trim(),
+      contactEmail: overlay.querySelector('#contactEmail').value.trim(),
+      estimatedReports: overlay.querySelector('#estimatedReports').value || null,
+      message: overlay.querySelector('#inquiryMessage').value.trim(),
+    });
+    if(error){
+      overlay.querySelector('#inquiryError').innerHTML = `<div class="auth-banner-error">${escapeHtml(error)}</div>`;
+      btn.disabled = false; btn.textContent = 'Send inquiry';
+      return;
+    }
+    overlay.querySelector('.inquiry-modal').innerHTML = `
+      <div class="text-center" style="padding:20px 0;">
+        <h3 style="margin:0 0 8px;">Thanks — we'll be in touch</h3>
+        <p class="muted" style="font-size:14px; margin:0 0 22px;">Someone from our team will reach out at the email you provided.</p>
+        <button class="btn btn-primary btn-block" id="inquiryDone">Close</button>
+      </div>
+    `;
+    overlay.querySelector('#inquiryDone').addEventListener('click', () => overlay.remove());
+  });
+}
+
+function bindNavHandlers(root){
+  root.querySelectorAll('[data-nav]').forEach(el => {
+    el.addEventListener('click', () => {
+      const target = el.getAttribute('data-nav');
+      if(target.includes('#')){
+        const [page, anchor] = target.split('#');
+        Router.navigate(`/${page}`);
+        setTimeout(()=> document.getElementById(anchor)?.scrollIntoView({behavior:'smooth'}), 60);
+      } else {
+        Router.navigate(`/${target}`);
+      }
+    });
+  });
+  root.querySelectorAll('[data-action="logout"]').forEach(el=>{
+    el.addEventListener('click', async () => {
+      await Backend.logout();
+      showToast('Logged out');
+      Router.navigate('/landing');
+    });
+  });
+}
+/* ============================================================
+   AUTH PAGES — Login / Signup
+   ============================================================ */
+
+async function PageLogin(root){
+  root.innerHTML = `
+    <div class="auth-wrap">
+      <div class="auth-card">
+        <div class="auth-logo" data-nav="landing">${LOGO_SVG}<strong>Reportcraft</strong></div>
+        <h1>Welcome back</h1>
+        <p class="auth-sub">Log in to keep building your reports.</p>
+        <div id="authError"></div>
+        <form id="loginForm">
+          <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" required autocomplete="email" placeholder="you@company.com">
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" required autocomplete="current-password" placeholder="••••••••">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginBtn">Log in</button>
+        </form>
+        <div class="auth-switch">Don't have an account? <a data-nav="signup">Sign up free</a></div>
+        <div class="auth-demo-note">Demo mode: accounts are stored in this browser only (no real server yet). The first account created becomes the admin account.</div>
+      </div>
+    </div>
+  `;
+  bindNavHandlers(root);
+
+  root.querySelector('#loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = root.querySelector('#loginBtn');
+    btn.disabled = true; btn.textContent = 'Logging in…';
+    const email = root.querySelector('#email').value.trim();
+    const password = root.querySelector('#password').value;
+    const { data, error } = await Backend.login({ email, password });
+    if(error){
+      root.querySelector('#authError').innerHTML = `<div class="auth-banner-error">${escapeHtml(error)}</div>`;
+      btn.disabled = false; btn.textContent = 'Log in';
+      return;
+    }
+    showToast(`Welcome back, ${data.name}`, 'success');
+    Router.navigate('/dashboard');
+  });
+}
+
+async function PageSignup(root){
+  root.innerHTML = `
+    <div class="auth-wrap">
+      <div class="auth-card">
+        <div class="auth-logo" data-nav="landing">${LOGO_SVG}<strong>Reportcraft</strong></div>
+        <h1>Create your account</h1>
+        <p class="auth-sub">1 free report every month. No card required.</p>
+        <div id="authError"></div>
+        <form id="signupForm">
+          <div class="field">
+            <label for="name">Name</label>
+            <input type="text" id="name" required autocomplete="name" placeholder="Ada Lovelace">
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" required autocomplete="email" placeholder="you@company.com">
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" required autocomplete="new-password" placeholder="At least 6 characters">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block btn-lg" id="signupBtn">Create account</button>
+        </form>
+        <div class="auth-switch">Already have an account? <a data-nav="login">Log in</a></div>
+        <div class="auth-demo-note">Demo mode: accounts are stored in this browser only (no real server yet). The first account created becomes the admin account.</div>
+      </div>
+    </div>
+  `;
+  bindNavHandlers(root);
+
+  root.querySelector('#signupForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = root.querySelector('#signupBtn');
+    btn.disabled = true; btn.textContent = 'Creating account…';
+    const name = root.querySelector('#name').value.trim();
+    const email = root.querySelector('#email').value.trim();
+    const password = root.querySelector('#password').value;
+    const { data, error } = await Backend.signup({ name, email, password });
+    if(error){
+      root.querySelector('#authError').innerHTML = `<div class="auth-banner-error">${escapeHtml(error)}</div>`;
+      btn.disabled = false; btn.textContent = 'Create account';
+      return;
+    }
+    showToast(`Welcome to Reportcraft, ${data.name}!`, 'success');
+    Router.navigate('/dashboard');
+  });
+}
+/* ============================================================
+   DASHBOARD PAGE
+   ============================================================ */
+
+async function PageDashboard(root){
+  const user = Router.currentUser;
+  const [{ data: reports }, { data: usage }] = await Promise.all([
+    Backend.listReports(user.id),
+    Backend.getUsageSummary(user.id),
+  ]);
+
+  root.innerHTML = `
+    <div class="app-shell">
+      ${renderNav(user, usage.credits)}
+      <div class="app-body">
+        <div class="dash-wrap">
+          <div class="dash-head">
+            <div>
+              <h1>Your reports</h1>
+              <p>Welcome back, ${escapeHtml(user.name)}.</p>
+            </div>
+            <button class="btn btn-primary btn-lg" id="newReportBtn">+ New report</button>
+          </div>
+
+          <div class="stat-row">
+            <div class="stat-card">
+              <div class="stat-label">Free report this month</div>
+              <div class="stat-value">${usage.freeRemaining} <small>/ ${usage.freeLimit} remaining</small></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">${user.teamId ? 'Team credits (shared)' : 'Paid credits'}</div>
+              <div class="stat-value">${usage.credits} <small>report${usage.credits===1?'':'s'} available</small></div>
+              <div class="stat-action"><button class="btn btn-ghost btn-sm" data-nav="billing">Buy more →</button></div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Total reports made</div>
+              <div class="stat-value">${reports.length}</div>
+            </div>
+          </div>
+
+          ${reports.length === 0 ? `
+            <div class="empty-state">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M5 3h10l4 4v14H5V3z" stroke="currentColor" stroke-width="1.4"/><path d="M15 3v4h4" stroke="currentColor" stroke-width="1.4"/></svg>
+              <p>No reports yet. Your first one is on the house.</p>
+              <button class="btn btn-primary" id="emptyNewReportBtn">Create your first report</button>
+            </div>
+          ` : `
+            <div class="reports-grid">
+              <div class="new-report-card" id="newReportCard">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                <span>New report</span>
+              </div>
+              ${reports.map(r => `
+                <div class="report-card" data-report-id="${r.id}">
+                  <div class="report-thumb">
+                    <div class="thumb-paper">
+                      <i style="top:14px;width:60%;height:5px;"></i>
+                      <i style="top:24px;"></i><i style="top:32px;"></i><i style="top:40px;width:70%;"></i>
+                    </div>
+                  </div>
+                  <div class="report-card-body">
+                    <div class="report-card-title">${escapeHtml(r.title || 'Untitled report')}</div>
+                    <div class="report-card-meta">
+                      <span>${formatDate(r.updatedAt)}</span>
+                      <button class="report-card-delete" data-delete-id="${r.id}" title="Delete report">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 7h14M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      </div>
+    </div>
+  `;
+  bindNavHandlers(root);
+
+  const goNew = () => Router.navigate('/builder/new');
+  root.querySelector('#newReportBtn')?.addEventListener('click', goNew);
+  root.querySelector('#emptyNewReportBtn')?.addEventListener('click', goNew);
+  root.querySelector('#newReportCard')?.addEventListener('click', goNew);
+
+  root.querySelectorAll('.report-card').forEach(card => {
+    card.addEventListener('click', (e) => {
+      if(e.target.closest('[data-delete-id]')) return;
+      Router.navigate(`/builder/${card.dataset.reportId}`);
+    });
+  });
+
+  root.querySelectorAll('[data-delete-id]').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.deleteId;
+      if(!confirm('Delete this report? This cannot be undone.')) return;
+      await Backend.deleteReport(user.id, id);
+      showToast('Report deleted');
+      PageDashboard(root);
+    });
+  });
+}
+/* ============================================================
+   BILLING PAGE — buy report credits
+   Three methods: Stripe (real Checkout redirect), M-Pesa (real
+   STK push, async confirmation), Bank transfer (manual admin
+   approval).
+   ============================================================ */
+
+// CREDIT_PACKAGES is empty until Backend.loadPackages() resolves during
+// Router.start(), so we can't pick a default package at module-load time —
+// _selectedPkg is set lazily the first time PageBilling actually renders.
+let _selectedPkg = null;
+let _activeMethod = 'stripe';
+let _mpesaPollTimer = null;
+
+async function PageBilling(root){
+  const stripeReturn = consumeStripeReturnParam();
+  if(stripeReturn === 'success') showToast('Payment received — credits added!', 'success');
+  if(stripeReturn === 'cancelled') showToast('Checkout cancelled — no charge was made.');
+
+  if(!_selectedPkg && Backend.CREDIT_PACKAGES.length){
+    const popular = Backend.CREDIT_PACKAGES.find(p=>p.badge);
+    _selectedPkg = (popular || Backend.CREDIT_PACKAGES[0]).id;
+  }
+
+  const user = await Router.refreshUser(); // always pull fresh credits — this page re-renders itself after payments
+  const [{ data: usage }, { data: txs }] = await Promise.all([
+    Backend.getUsageSummary(user.id),
+    Backend.listTransactions(user.id),
+  ]);
+
+  root.innerHTML = `
+    <div class="app-shell">
+      ${renderNav(user, usage.credits)}
+      <div class="app-body">
+        <div class="billing-wrap">
+          <h1>Billing</h1>
+          <p class="muted">Buy report credits. They never expire and stack with your free monthly report.</p>
+
+          <div class="balance-card">
+            <div>
+              <div class="balance-label">Current balance</div>
+              <div class="balance-num">${usage.credits} credit${usage.credits===1?'':'s'}</div>
+            </div>
+            <div style="text-align:right">
+              <div class="balance-label">Free report this month</div>
+              <div class="balance-num">${usage.freeRemaining}/${usage.freeLimit}</div>
+            </div>
+          </div>
+
+          <h3 style="margin-bottom:14px;">1. Choose a package</h3>
+          <div class="pkg-grid" id="pkgGrid">
+            ${Backend.CREDIT_PACKAGES.map(pkg => `
+              <div class="pkg-card ${pkg.id === _selectedPkg ? 'selected' : ''}" data-pkg="${pkg.id}">
+                ${pkg.badge ? `<span class="pkg-badge badge badge-accent">${pkg.badge}</span>` : ''}
+                <div class="pkg-reports">${pkg.reports} reports</div>
+                <div class="pkg-price">${formatMoney(pkg.price, pkg.currency)}</div>
+                <div class="pkg-perunit">${formatMoney(pkg.price/pkg.reports, pkg.currency)} per report</div>
+              </div>
+            `).join('')}
+            ${user.plan === 'enterprise' ? `
+              <div class="custom-pack-card" id="customPackCard">
+                <strong style="font-size:14px; margin-bottom:4px;">Need more?</strong>
+                <span style="font-size:12.5px;">Request a custom package sized for your team</span>
+              </div>
+            ` : ''}
+          </div>
+
+          <h3 style="margin-bottom:14px;">2. Choose how to pay</h3>
+          <div class="method-tabs" id="methodTabs">
+            <button class="method-tab ${_activeMethod==='stripe'?'active':''}" data-method="stripe">Card (Stripe)</button>
+            <button class="method-tab ${_activeMethod==='mpesa'?'active':''}" data-method="mpesa">M-Pesa</button>
+            <button class="method-tab ${_activeMethod==='bank'?'active':''}" data-method="bank">Bank transfer</button>
+          </div>
+          <div class="method-panel" id="methodPanel"></div>
+
+          ${txs.length > 0 ? `
+            <h3 style="margin: 36px 0 14px;">Payment history</h3>
+            <table class="tx-table">
+              <thead><tr><th>Date</th><th>Method</th><th>Package</th><th>Amount</th><th>Status</th></tr></thead>
+              <tbody>
+                ${txs.map(t => `
+                  <tr>
+                    <td>${formatDate(t.createdAt)}</td>
+                    <td>${methodLabel(t.method)}</td>
+                    <td>${Backend.CREDIT_PACKAGES.find(p=>p.id===t.packageId)?.reports || '—'} reports</td>
+                    <td>${formatMoney(t.amount, t.currency)}</td>
+                    <td>${statusBadge(t.status)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+  bindNavHandlers(root);
+
+  root.querySelectorAll('[data-pkg]').forEach(card => {
+    card.addEventListener('click', () => {
+      _selectedPkg = card.dataset.pkg;
+      root.querySelectorAll('[data-pkg]').forEach(c => c.classList.toggle('selected', c.dataset.pkg === _selectedPkg));
+    });
+  });
+
+  root.querySelectorAll('[data-method]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      _activeMethod = tab.dataset.method;
+      root.querySelectorAll('[data-method]').forEach(t => t.classList.toggle('active', t.dataset.method === _activeMethod));
+      renderMethodPanel(root, user);
+    });
+  });
+
+  root.querySelector('#customPackCard')?.addEventListener('click', () => openEnterpriseInquiryModal());
+
+  renderMethodPanel(root, user);
+}
+
+function methodLabel(m){ return { stripe:'Card (Stripe)', mpesa:'M-Pesa', bank:'Bank transfer' }[m] || m; }
+function statusBadge(s){
+  if(s==='approved') return `<span class="badge badge-success">Approved</span>`;
+  if(s==='pending') return `<span class="badge badge-warn">Pending review</span>`;
+  if(s==='rejected') return `<span class="badge badge-danger">Rejected</span>`;
+  return s;
+}
+
+function renderMethodPanel(root, user){
+  const panel = root.querySelector('#methodPanel');
+  const pkg = Backend.CREDIT_PACKAGES.find(p=>p.id===_selectedPkg);
+
+  if(!pkg){
+    panel.innerHTML = `<div class="method-row">${infoIcon()} Pricing is temporarily unavailable — please refresh the page or try again shortly.</div>`;
+    return;
+  }
+
+  if(_activeMethod === 'stripe'){
+    panel.innerHTML = `
+      <div class="method-row">${infoIcon()} You'll be redirected to Stripe's secure checkout to pay ${formatMoney(pkg.price,pkg.currency)} for ${pkg.reports} report credits.</div>
+      <button class="btn btn-accent btn-lg btn-block" id="payStripeBtn">Pay ${formatMoney(pkg.price,pkg.currency)} with card</button>
+    `;
+    panel.querySelector('#payStripeBtn').addEventListener('click', async (e) => {
+      const btn = e.target; btn.disabled = true; btn.textContent = 'Redirecting to Stripe…';
+      // payWithStripe redirects the whole page to Stripe Checkout on success,
+      // so there's nothing further to render here in the happy path — we only
+      // get control back if it failed before redirecting.
+      const { error } = await Backend.payWithStripe(user.id, _selectedPkg);
+      if(error){ showToast(error, 'error'); btn.disabled=false; btn.textContent = `Pay ${formatMoney(pkg.price,pkg.currency)} with card`; }
+    });
+  }
+
+  if(_activeMethod === 'mpesa'){
+    panel.innerHTML = `
+      <div class="method-row">${infoIcon()} We'll send an STK push to your phone for ${formatMoney(pkg.price,pkg.currency)}. Enter your number and confirm on your phone.</div>
+      <div class="field">
+        <label for="mpesaPhone">M-Pesa phone number</label>
+        <input type="tel" id="mpesaPhone" placeholder="07XX XXX XXX">
+      </div>
+      <button class="btn btn-accent btn-lg btn-block" id="payMpesaBtn">Send payment request</button>
+      <div id="mpesaWaiting" hidden style="margin-top:14px; font-size:13px; color:var(--ink-soft); text-align:center;">
+        Check your phone and enter your M-Pesa PIN to complete payment.<br>
+        This page will update automatically — you can also refresh later.
+      </div>
+    `;
+    panel.querySelector('#payMpesaBtn').addEventListener('click', async (e) => {
+      const btn = e.target; const phone = panel.querySelector('#mpesaPhone').value;
+      btn.disabled = true; btn.textContent = 'Sending request…';
+      const { data, error } = await Backend.payWithMpesa(user.id, _selectedPkg, phone);
+      if(error){ showToast(error, 'error'); btn.disabled=false; btn.textContent='Send payment request'; return; }
+      btn.textContent = 'Request sent';
+      panel.querySelector('#mpesaWaiting').hidden = false;
+      showToast('Check your phone to complete payment.', 'success');
+      // Poll for the transaction to land as approved/rejected, since M-Pesa's
+      // confirmation arrives asynchronously via Safaricom's callback — there's
+      // no instant result to show the moment the STK push is sent.
+      pollForMpesaResult(root);
+    });
+  }
+
+  if(_activeMethod === 'bank'){
+    panel.innerHTML = `
+      <div class="method-row">${infoIcon()} Transfer ${formatMoney(pkg.price,pkg.currency)} to the account below, then submit your reference number. Credits are added once we verify the transfer — usually within one business day.</div>
+      <div class="field-hint" style="margin-bottom:18px; line-height:1.7;">
+        <strong>Account name:</strong> Reportcraft Ltd<br>
+        <strong>Account number:</strong> 0123456789<br>
+        <strong>Bank:</strong> Demo Bank · <strong>SWIFT:</strong> DEMOXXKE
+      </div>
+      <div class="field">
+        <label for="bankRef">Transfer reference number</label>
+        <input type="text" id="bankRef" placeholder="e.g. FT24190283746">
+      </div>
+      <div class="field">
+        <label for="bankNote">Note (optional)</label>
+        <input type="text" id="bankNote" placeholder="Anything that helps us match your payment">
+      </div>
+      <button class="btn btn-outline btn-lg btn-block" id="payBankBtn">Submit for review</button>
+    `;
+    panel.querySelector('#payBankBtn').addEventListener('click', async (e) => {
+      const btn = e.target;
+      const reference = panel.querySelector('#bankRef').value;
+      const note = panel.querySelector('#bankNote').value;
+      btn.disabled = true; btn.textContent = 'Submitting…';
+      const { data, error } = await Backend.submitBankTransfer(user.id, _selectedPkg, { reference, note });
+      if(error){ showToast(error, 'error'); btn.disabled=false; btn.textContent='Submit for review'; return; }
+      showToast('Submitted — credits will be added once approved.', 'success');
+      PageBilling(root);
+    });
+  }
+}
+
+// Polls /transactions every few seconds to detect when an M-Pesa STK push
+// resolves (Safaricom's callback runs async on the backend, so there's no
+// way to know the result the moment the request is sent). Stops automatically
+// once a non-pending mpesa transaction shows up, after a timeout, or if the
+// user navigates away from this page before either of those happen.
+function pollForMpesaResult(root){
+  clearInterval(_mpesaPollTimer);
+  let attempts = 0;
+  const maxAttempts = 20; // ~60s at 3s intervals — STK prompts expire well within this
+
+  _mpesaPollTimer = setInterval(async () => {
+    attempts++;
+    // If the billing page isn't mounted anymore (user navigated away), stop polling.
+    if(!document.body.contains(root) || !root.querySelector('#mpesaWaiting')){
+      clearInterval(_mpesaPollTimer);
+      return;
+    }
+    const { data: txs } = await Backend.listTransactions();
+    const latestMpesa = (txs || []).find(t => t.method === 'mpesa' && t.status !== 'pending');
+    if(latestMpesa){
+      clearInterval(_mpesaPollTimer);
+      if(latestMpesa.status === 'approved'){
+        showToast('M-Pesa payment confirmed — credits added!', 'success');
+      } else {
+        showToast(latestMpesa.reject_reason || 'M-Pesa payment was not completed.', 'error');
+      }
+      PageBilling(root);
+      return;
+    }
+    if(attempts >= maxAttempts){
+      clearInterval(_mpesaPollTimer);
+      showToast('Still waiting on M-Pesa — refresh this page once you\'ve confirmed on your phone.');
+    }
+  }, 3000);
+}
+
+
+function infoIcon(){
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v.01M12 11v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+}
+/* ============================================================
+   ADMIN PAGE — approve/reject pending bank transfers
+   ============================================================ */
+
+async function PageAdmin(root){
+  const user = Router.currentUser;
+  const [{ data: pending }, { data: usage }] = await Promise.all([
+    Backend.listAllPendingTransactions(),
+    Backend.getUsageSummary(),
+  ]);
+
+  root.innerHTML = `
+    <div class="app-shell">
+      ${renderNav(user, usage.credits)}
+      <div class="app-body">
+        <div class="admin-wrap">
+          <h1>Pending bank transfers</h1>
+          <p class="muted">Verify each transfer against your bank statement, then approve or reject. Approving instantly adds credits to the user's account.</p>
+          <div style="margin-top:28px;">
+            ${pending.length === 0 ? `
+              <div class="empty-state">
+                <p>No pending transfers to review.</p>
+              </div>
+            ` : pending.map(tx => {
+              const pkg = Backend.CREDIT_PACKAGES.find(p=>p.id===tx.packageId);
+              return `
+                <div class="admin-card" data-tx-id="${tx.id}">
+                  <div class="admin-info">
+                    <div class="who">${escapeHtml(tx.userEmail)}</div>
+                    <div class="meta">
+                      ${pkg?.reports || '?'} reports · ${formatMoney(tx.amount, tx.currency)} ·
+                      Ref: <span class="mono">${escapeHtml(tx.reference)}</span> ·
+                      Submitted ${formatDate(tx.createdAt)}
+                      ${tx.note ? `<br>Note: ${escapeHtml(tx.note)}` : ''}
+                    </div>
+                  </div>
+                  <div class="admin-actions">
+                    <button class="btn btn-danger-ghost btn-sm" data-action="reject">Reject</button>
+                    <button class="btn btn-primary btn-sm" data-action="approve">Approve</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  bindNavHandlers(root);
+
+  root.querySelectorAll('.admin-card').forEach(card => {
+    const txId = card.dataset.txId;
+    card.querySelector('[data-action="approve"]').addEventListener('click', async (e) => {
+      e.target.disabled = true; e.target.textContent = 'Approving…';
+      await Backend.approveTransaction(txId);
+      showToast('Transfer approved, credits added.', 'success');
+      PageAdmin(root);
+    });
+    card.querySelector('[data-action="reject"]').addEventListener('click', async () => {
+      const reason = prompt('Reason for rejecting (shown to the user):', 'Could not verify this transfer reference.');
+      if(reason === null) return;
+      await Backend.rejectTransaction(txId, reason);
+      showToast('Transfer rejected.');
+      PageAdmin(root);
+    });
+  });
+}
+/* ============================================================
+   TEAM PAGE — member management + branding studio (enterprise)
+   ============================================================ */
+
+const FONT_OPTIONS = ['Inter', 'Source Serif 4', 'JetBrains Mono', 'Georgia', 'Helvetica', 'Times New Roman'];
+
+async function PageTeam(root){
+  const user = Router.currentUser;
+
+  if(!user.teamId){
+    root.innerHTML = `
+      <div class="app-shell">
+        ${renderNav(user)}
+        <div class="app-body">
+          <div class="team-wrap">
+            <div class="empty-state">
+              <p>You're not part of a team yet. Team accounts are part of our Enterprise plan.</p>
+              <button class="btn btn-primary" id="goEnterpriseInquiry">Talk to us about Enterprise</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    bindNavHandlers(root);
+    root.querySelector('#goEnterpriseInquiry').addEventListener('click', () => openEnterpriseInquiryModal());
+    return;
+  }
+
+  const [{ data: teamData, error: teamError }, { data: usage }, { data: branding }] = await Promise.all([
+    Backend.getTeam(),
+    Backend.getUsageSummary(),
+    Backend.getBranding(),
+  ]);
+
+  if(teamError || !teamData){
+    root.innerHTML = `<div class="app-shell">${renderNav(user)}<div class="app-body"><div class="team-wrap"><div class="empty-state"><p>Couldn't load your team. ${escapeHtml(teamError||'')}</p></div></div></div></div>`;
+    bindNavHandlers(root);
+    return;
+  }
+
+  const { team, members } = teamData;
+  const isOwner = team.ownerId === user.id;
+  const b = branding || { color_primary:'#1B1D23', color_secondary:'#4A5FE8', color_accent:'#1F9D6B', font_family:'Inter', logo_url:null };
+
+  root.innerHTML = `
+    <div class="app-shell">
+      ${renderNav(user, usage.credits)}
+      <div class="app-body">
+        <div class="team-wrap">
+          <h1>${escapeHtml(team.name)}</h1>
+          <p class="muted">${members.length} member${members.length===1?'':'s'} sharing one credit pool.</p>
+
+          <div class="team-pool-card">
+            <div>
+              <div class="pool-label">Shared team credits</div>
+              <div class="pool-num">${team.credits}</div>
+            </div>
+            <button class="btn btn-accent" data-nav="billing">Buy more credits</button>
+          </div>
+
+          <h3 style="margin-bottom:14px;">Members</h3>
+          ${isOwner ? `
+            <div class="invite-row">
+              <input type="email" id="inviteEmail" placeholder="teammate@company.com">
+              <button class="btn btn-primary" id="inviteBtn">Invite</button>
+            </div>
+            <div id="inviteError"></div>
+          ` : ''}
+          <div id="memberList">
+            ${members.map(m => `
+              <div class="member-row" data-member-id="${m.id}">
+                <div class="member-avatar">${escapeHtml((m.name||m.email||'?').slice(0,1).toUpperCase())}</div>
+                <div class="member-info">
+                  <div class="member-name">${escapeHtml(m.name)} ${m.id===team.ownerId ? '<span class="badge badge-accent member-owner-badge">Owner</span>' : ''}</div>
+                  <div class="member-email">${escapeHtml(m.email)}</div>
+                </div>
+                ${isOwner && m.id !== team.ownerId ? `<button class="btn btn-danger-ghost btn-sm" data-remove-member="${m.id}">Remove</button>` : ''}
+              </div>
+            `).join('')}
+          </div>
+
+          ${isOwner ? renderBrandingSection(b) : ''}
+        </div>
+      </div>
+    </div>
+  `;
+  bindNavHandlers(root);
+
+  root.querySelector('#inviteBtn')?.addEventListener('click', async () => {
+    const emailInput = root.querySelector('#inviteEmail');
+    const btn = root.querySelector('#inviteBtn');
+    const errBox = root.querySelector('#inviteError');
+    errBox.innerHTML = '';
+    btn.disabled = true; btn.textContent = 'Inviting…';
+    const { data, error } = await Backend.inviteTeamMember(emailInput.value.trim());
+    btn.disabled = false; btn.textContent = 'Invite';
+    if(error){ errBox.innerHTML = `<div class="auth-banner-error">${escapeHtml(error)}</div>`; return; }
+    showToast(`${data.email} added to the team`, 'success');
+    PageTeam(root);
+  });
+
+  root.querySelectorAll('[data-remove-member]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if(!confirm('Remove this member from the team? They will lose access to the shared credit pool.')) return;
+      await Backend.removeTeamMember(btn.dataset.removeMember);
+      showToast('Member removed');
+      PageTeam(root);
+    });
+  });
+
+  if(isOwner) bindBrandingEvents(root, b);
+}
+
+function renderBrandingSection(b){
+  return `
+    <div class="branding-section">
+      <h3 style="margin-bottom:6px;">Branding</h3>
+      <p class="muted" style="font-size:13.5px; margin:0 0 22px;">Applied to every report your team creates — logo, colors, and font.</p>
+      <div class="branding-grid">
+        <div>
+          <div class="branding-field-group">
+            <label style="font-size:12.5px; font-weight:600; color:var(--ink-soft); display:block; margin-bottom:8px;">Logo</label>
+            <div class="logo-upload-zone" id="logoUploadZone">
+              ${b.logo_url ? `<img src="${b.logo_url}" class="logo-preview" alt="Logo">` : ''}
+              <input type="file" id="logoFileInput" accept="image/*" hidden>
+              <p>${b.logo_url ? 'Click to replace logo' : 'Click to upload your logo (PNG or SVG recommended)'}</p>
+            </div>
+          </div>
+
+          <div class="branding-field-group">
+            <label style="font-size:12.5px; font-weight:600; color:var(--ink-soft); display:block; margin-bottom:10px;">Colors</label>
+            <div class="color-field-row">
+              <label for="colorPrimary">Primary (text/headings)</label>
+              <input type="color" id="colorPrimary" value="${b.color_primary}">
+              <input type="text" id="colorPrimaryHex" value="${b.color_primary}">
+            </div>
+            <div class="color-field-row">
+              <label for="colorSecondary">Secondary (accents/links)</label>
+              <input type="color" id="colorSecondary" value="${b.color_secondary}">
+              <input type="text" id="colorSecondaryHex" value="${b.color_secondary}">
+            </div>
+            <div class="color-field-row">
+              <label for="colorAccent">Accent (charts/highlights)</label>
+              <input type="color" id="colorAccent" value="${b.color_accent}">
+              <input type="text" id="colorAccentHex" value="${b.color_accent}">
+            </div>
+          </div>
+
+          <div class="branding-field-group">
+            <label style="font-size:12.5px; font-weight:600; color:var(--ink-soft); display:block; margin-bottom:10px;">Font</label>
+            <div class="font-select-grid">
+              ${FONT_OPTIONS.map(f => `<div class="font-option ${b.font_family===f?'active':''}" data-font="${f}" style="font-family:'${f}'">${f}</div>`).join('')}
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-lg" id="saveBrandingBtn">Save branding</button>
+        </div>
+
+        <div class="branding-preview-card">
+          <p class="muted" style="font-size:12px; text-transform:uppercase; letter-spacing:0.05em; font-weight:700; margin:0 0 14px;">Live preview</p>
+          <div class="branding-preview-paper" id="brandingPreview" style="font-family:'${b.font_family}'">
+            ${b.logo_url ? `<img src="${b.logo_url}" class="bp-logo">` : ''}
+            <div class="bp-title" style="background:${b.color_primary}"></div>
+            <div class="bp-line" style="background:${b.color_primary}"></div>
+            <div class="bp-line" style="background:${b.color_primary}; width:80%;"></div>
+            <div class="bp-bar" style="background:${b.color_secondary}1A;">
+              <i style="height:40%; background:${b.color_accent}"></i>
+              <i style="height:70%; background:${b.color_accent}"></i>
+              <i style="height:55%; background:${b.color_accent}"></i>
+              <i style="height:85%; background:${b.color_accent}"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindBrandingEvents(root, initialBranding){
+  let state = {
+    logoUrl: initialBranding.logo_url || null,
+    primary: initialBranding.color_primary,
+    secondary: initialBranding.color_secondary,
+    accent: initialBranding.color_accent,
+    font: initialBranding.font_family,
+  };
+
+  const preview = root.querySelector('#brandingPreview');
+  function updatePreview(){
+    preview.style.fontFamily = `'${state.font}'`;
+    preview.querySelector('.bp-title').style.background = state.primary;
+    preview.querySelectorAll('.bp-line').forEach(el => el.style.background = state.primary);
+    preview.querySelector('.bp-bar').style.background = state.secondary + '1A';
+    preview.querySelectorAll('.bp-bar i').forEach(el => el.style.background = state.accent);
+    const existingLogo = preview.querySelector('.bp-logo');
+    if(state.logoUrl && !existingLogo){
+      preview.insertAdjacentHTML('afterbegin', `<img src="${state.logoUrl}" class="bp-logo">`);
+    } else if(existingLogo){
+      if(state.logoUrl) existingLogo.src = state.logoUrl;
+      else existingLogo.remove();
+    }
+  }
+
+  // Logo upload — reads the file as a data URL for instant preview. A real
+  // deployment should upload this to real file storage (S3/Supabase Storage/R2)
+  // and use the returned public URL instead; see backend/README.md.
+  const logoZone = root.querySelector('#logoUploadZone');
+  const logoInput = root.querySelector('#logoFileInput');
+  logoZone.addEventListener('click', () => logoInput.click());
+  logoInput.addEventListener('change', () => {
+    const file = logoInput.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      state.logoUrl = e.target.result;
+      updatePreview();
+      showToast('Logo preview updated — click "Save branding" to apply it.');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // Color pickers — keep the swatch and hex text input in sync with each other.
+  [['colorPrimary','colorPrimaryHex','primary'],['colorSecondary','colorSecondaryHex','secondary'],['colorAccent','colorAccentHex','accent']].forEach(([pickerId, hexId, key]) => {
+    const picker = root.querySelector(`#${pickerId}`);
+    const hex = root.querySelector(`#${hexId}`);
+    picker.addEventListener('input', () => { hex.value = picker.value; state[key] = picker.value; updatePreview(); });
+    hex.addEventListener('change', () => {
+      if(/^#[0-9a-f]{6}$/i.test(hex.value)){ picker.value = hex.value; state[key] = hex.value; updatePreview(); }
+      else { hex.value = state[key]; }
+    });
+  });
+
+  root.querySelectorAll('[data-font]').forEach(opt => {
+    opt.addEventListener('click', () => {
+      state.font = opt.dataset.font;
+      root.querySelectorAll('[data-font]').forEach(o => o.classList.toggle('active', o===opt));
+      updatePreview();
+    });
+  });
+
+  root.querySelector('#saveBrandingBtn').addEventListener('click', async (e) => {
+    const btn = e.target;
+    btn.disabled = true; btn.textContent = 'Saving…';
+    const { error } = await Backend.saveBranding({
+      logoUrl: state.logoUrl,
+      colors: { primary: state.primary, secondary: state.secondary, accent: state.accent },
+      fontFamily: state.font,
+    });
+    btn.disabled = false; btn.textContent = 'Save branding';
+    if(error){ showToast(error, 'error'); return; }
+    showToast('Branding saved — new reports will use it automatically.', 'success');
+  });
+}
+/* ============================================================
+   BUILDER — the report editing workspace
+   ============================================================ */
+
+let BuilderState = null; // { id, title, blocks:[], sources:[] }
+let _selectedBlockId = null;
+let _saveTimer = null;
+let _brandingState = null; // null for free-tier users; populated from the team's branding for enterprise users
+
+function blankReport(){
+  return { id: null, title: 'Untitled report', blocks: [], sources: [], createdAt: null };
+}
+
+function newBlock(type){
+  const id = uid('blk');
+  const base = { id, type };
+  switch(type){
+    case 'heading': return { ...base, level:'h2', text:'Section heading' };
+    case 'text': return { ...base, html:'Write something here…' };
+    case 'table': return { ...base, rows: [['Column A','Column B','Column C'],['Row 1','—','—'],['Row 2','—','—']] };
+    case 'chart': return { ...base, chartType:'bar', labels:['Jan','Feb','Mar','Apr'], values:[12,19,8,24], color: _brandingState?.color_accent || '#4A5FE8' };
+    case 'image': return { ...base, src:null };
+    case 'divider': return { ...base };
+    case 'kpi': return { ...base, items:[{label:'Revenue', value:'$48.2k'},{label:'Growth', value:'+12%'},{label:'Customers', value:'1,204'}] };
+    case 'pagebreak': return { ...base };
+    case 'coverpage': return { ...base, title:'Report title', subtitle:'A short description of what this report covers', author:'', date: new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}) };
+    case 'section-numbered': return { ...base, number:1, text:'New section' };
+    case 'appendix': return { ...base, label:'Appendix A', html:'Supporting details go here…' };
+    default: return base;
+  }
+}
+
+async function PageBuilder(root, params){
+  const user = Router.currentUser;
+  const reportId = params[0];
+
+  _brandingState = null;
+  if(user.plan === 'enterprise' && user.teamId){
+    const { data: branding } = await Backend.getBranding();
+    _brandingState = branding; // may be null if the owner hasn't set any branding yet
+  }
+
+  if(reportId === 'new'){
+    BuilderState = blankReport();
+  } else {
+    const { data: reports } = await Backend.listReports(user.id);
+    const existing = reports.find(r => r.id === reportId);
+    if(!existing){ showToast('Report not found', 'error'); Router.navigate('/dashboard'); return; }
+    BuilderState = JSON.parse(JSON.stringify(existing));
+  }
+  _selectedBlockId = null;
+
+  root.innerHTML = `
+    <div class="builder-shell">
+      <div class="builder-topbar">
+        <div class="builder-topbar-left">
+          <div class="builder-back" id="backToDash">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            My reports
+          </div>
+          <input type="text" class="project-name-input" id="reportTitle" value="${escapeHtml(BuilderState.title)}" spellcheck="false">
+        </div>
+        <div class="builder-topbar-right">
+          <span class="save-indicator" id="saveIndicator"></span>
+          <span class="nav-credits">${creditIconSmall()} ${user.credits} credit${user.credits===1?'':'s'}</span>
+          <button class="btn btn-ghost" id="btnSave">Save</button>
+          <div class="export-menu-wrap" style="position:relative;">
+            <button class="btn btn-primary" id="btnExport">Export ▾</button>
+            <div class="export-menu" id="exportMenu" hidden style="position:absolute; right:0; top:calc(100% + 6px); background:#fff; border:1px solid var(--border-soft); border-radius:10px; box-shadow:var(--shadow-md); padding:6px; min-width:180px; z-index:50;">
+              <button data-export="pdf" class="export-menu-item">Export as PDF</button>
+              <button data-export="docx" class="export-menu-item">Export as Word (.docx)</button>
+              <button data-export="xlsx" class="export-menu-item">Export as Excel (.xlsx)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="builder-workspace">
+        <aside class="rail rail-left">
+          <section class="rail-section">
+            <h2 class="rail-title">Data sources</h2>
+            <div class="dropzone" id="dropzone">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M12 4v12m0-12 4 4m-4-4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <p><strong>Drop files</strong> or click to browse</p>
+              <p class="dropzone-sub">.xlsx .xls .csv .docx</p>
+              <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.docx" multiple hidden>
+            </div>
+            <ul class="source-list" id="sourceList"></ul>
+          </section>
+
+          <section class="rail-section">
+            <h2 class="rail-title">Add block</h2>
+            <div class="block-palette">
+              <button class="palette-btn" data-add-block="heading"><span class="palette-icon">H</span>Heading</button>
+              <button class="palette-btn" data-add-block="text"><span class="palette-icon">¶</span>Text</button>
+              <button class="palette-btn" data-add-block="table"><span class="palette-icon">▦</span>Table</button>
+              <button class="palette-btn" data-add-block="chart"><span class="palette-icon">📈</span>Chart</button>
+              <button class="palette-btn" data-add-block="image"><span class="palette-icon">▣</span>Image</button>
+              <button class="palette-btn" data-add-block="kpi"><span class="palette-icon">#</span>Stat row</button>
+              <button class="palette-btn" data-add-block="divider"><span class="palette-icon">—</span>Divider</button>
+              <button class="palette-btn" data-add-block="pagebreak"><span class="palette-icon">⤓</span>Page break</button>
+            </div>
+          </section>
+
+          ${user.plan === 'enterprise' ? `
+          <section class="rail-section">
+            <h2 class="rail-title">Enterprise blocks</h2>
+            <div class="block-palette">
+              <button class="palette-btn" data-add-block="coverpage"><span class="palette-icon">▭</span>Cover page</button>
+              <button class="palette-btn" data-add-block="section-numbered"><span class="palette-icon">1.</span>Numbered section</button>
+              <button class="palette-btn" data-add-block="appendix"><span class="palette-icon">A</span>Appendix</button>
+            </div>
+          </section>
+          ` : ''}
+
+          <section class="rail-section">
+            <h2 class="rail-title">Structure</h2>
+            <ul class="outline-list" id="outlineList"></ul>
+          </section>
+        </aside>
+
+        <main class="canvas-area">
+          <div class="canvas-scroll">
+            <div class="paper" id="paper" style="${_brandingState ? `font-family:'${_brandingState.font_family}'; color:${_brandingState.color_primary};` : ''}">
+              <div class="paper-blocks" id="paperBlocks"></div>
+            </div>
+          </div>
+        </main>
+
+        <aside class="rail rail-right" id="inspector">
+          <h2 class="rail-title">Inspector</h2>
+          <div id="inspectorContent">
+            <div class="inspector-empty">Select a block on the page to edit its content and style.</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  `;
+
+  bindBuilderEvents(root, user);
+  renderSources(root);
+  renderOutline(root);
+  renderPaper(root);
+}
+
+// ---------------------------------------------------------------
+// RENDERING
+// ---------------------------------------------------------------
+
+function renderPaper(root){
+  const wrap = root.querySelector('#paperBlocks');
+  if(BuilderState.blocks.length === 0){
+    wrap.innerHTML = `<div style="text-align:center; padding:80px 20px; color:#B8B4A8; font-family:var(--font-ui); font-size:13.5px;">
+      This page is empty. Add a block from the left, or drop in a file to get started.
+    </div>`;
+  } else {
+    wrap.innerHTML = BuilderState.blocks.map(b => renderBlockHTML(b)).join('');
+  }
+  attachBlockHandlers(root);
+  renderCharts(root);
+  renderOutline(root);
+}
+
+function renderBlockHTML(block){
+  const selected = block.id === _selectedBlockId ? 'selected' : '';
+  const toolbar = `
+    <div class="block-toolbar">
+      <button data-act="up" title="Move up">↑</button>
+      <button data-act="down" title="Move down">↓</button>
+      <button data-act="dup" title="Duplicate">⧉</button>
+      <button data-act="del" title="Delete">✕</button>
+    </div>`;
+
+  let inner = '';
+  switch(block.type){
+    case 'heading': {
+      const tagSize = { h1:'28px', h2:'22px', h3:'18px' }[block.level] || '22px';
+      inner = `<div class="b-heading"><${block.level} style="font-size:${tagSize}" class="block-content" contenteditable="true" data-field="text">${escapeHtml(block.text)}</${block.level}></div>`;
+      break;
+    }
+    case 'text':
+      inner = `<div class="b-text"><div class="block-content" contenteditable="true" data-field="html">${block.html}</div></div>`;
+      break;
+    case 'table':
+      inner = `<div class="b-table">${renderTableHTML(block)}</div>`;
+      break;
+    case 'chart':
+      inner = `<div class="b-chart"><canvas data-chart-id="${block.id}" height="180"></canvas></div>`;
+      break;
+    case 'image':
+      inner = block.src
+        ? `<div class="b-image"><img src="${block.src}" alt=""></div>`
+        : `<div class="b-image"><div class="image-placeholder" data-act="upload-image">
+             <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.5"/><circle cx="8.5" cy="9" r="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M21 15l-5-5L5 21" stroke="currentColor" stroke-width="1.5"/></svg>
+             Click to upload an image
+           </div></div>`;
+      break;
+    case 'kpi':
+      inner = `<div class="b-kpi">${block.items.map((item,i) => `
+        <div class="kpi-item">
+          <div class="kpi-value block-content" contenteditable="true" data-field="value" data-idx="${i}">${escapeHtml(item.value)}</div>
+          <div class="kpi-label block-content" contenteditable="true" data-field="label" data-idx="${i}">${escapeHtml(item.label)}</div>
+        </div>`).join('')}</div>`;
+      break;
+    case 'divider':
+      inner = `<div class="b-divider"><hr></div>`;
+      break;
+    case 'pagebreak':
+      inner = `<div class="b-pagebreak">Page break</div>`;
+      break;
+    case 'coverpage': {
+      const accent = _brandingState?.color_secondary || '#4A5FE8';
+      inner = `<div class="b-coverpage">
+        <div class="cp-accent-bar" style="background:${accent}"></div>
+        ${_brandingState?.logo_url ? `<img src="${_brandingState.logo_url}" class="cp-logo">` : ''}
+        <div class="cp-title block-content" contenteditable="true" data-field="title">${escapeHtml(block.title)}</div>
+        <div class="cp-subtitle block-content" contenteditable="true" data-field="subtitle">${escapeHtml(block.subtitle)}</div>
+        <div class="cp-meta">
+          <span class="block-content" contenteditable="true" data-field="author" data-placeholder="Author name">${escapeHtml(block.author)}</span>
+          <span class="block-content" contenteditable="true" data-field="date">${escapeHtml(block.date)}</span>
+        </div>
+      </div>`;
+      break;
+    }
+    case 'section-numbered': {
+      const accent = _brandingState?.color_secondary || '#4A5FE8';
+      inner = `<div class="b-section-numbered">
+        <span class="sn-number" style="background:${accent}1A; color:${accent}">${block.number}</span>
+        <span class="sn-text block-content" contenteditable="true" data-field="text">${escapeHtml(block.text)}</span>
+      </div>`;
+      break;
+    }
+    case 'appendix':
+      inner = `<div class="b-appendix">
+        <div class="ap-label block-content" contenteditable="true" data-field="label">${escapeHtml(block.label)}</div>
+        <div class="ap-content block-content" contenteditable="true" data-field="html">${block.html}</div>
+      </div>`;
+      break;
+  }
+
+  return `<div class="block-wrap ${selected}" data-block-id="${block.id}" data-block-type="${block.type}" draggable="true">${toolbar}${inner}</div>`;
+}
+
+function renderTableHTML(block){
+  const [header, ...rows] = block.rows;
+  return `<table class="report-table" data-table-id="${block.id}">
+    <thead><tr>${header.map((c,ci)=>`<th contenteditable="true" data-r="0" data-c="${ci}">${escapeHtml(String(c))}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r,ri)=>`<tr>${r.map((c,ci)=>`<td contenteditable="true" data-r="${ri+1}" data-c="${ci}">${escapeHtml(String(c))}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table>`;
+}
+
+function renderCharts(root){
+  BuilderState.blocks.filter(b=>b.type==='chart').forEach(block => {
+    const canvas = root.querySelector(`canvas[data-chart-id="${block.id}"]`);
+    if(!canvas) return;
+    try{
+      if(typeof Chart === 'undefined'){
+        const wrap = canvas.closest('.b-chart');
+        if(wrap && !wrap.querySelector('.chart-load-error')){
+          wrap.innerHTML = `<div class="chart-load-error" style="padding:24px; text-align:center; color:#B8780A; background:#FBF1E1; border-radius:8px; font-family:var(--font-ui); font-size:12.5px;">Chart library didn't load — check your connection and reload.</div>`;
+        }
+        return;
+      }
+      if(canvas._chartInstance) canvas._chartInstance.destroy();
+      canvas._chartInstance = new Chart(canvas, {
+        type: block.chartType,
+        data: {
+          labels: block.labels,
+          datasets: [{ label:'', data: block.values, backgroundColor: block.color, borderColor: block.color, borderWidth: block.chartType==='line'?2:0, tension:0.3 }]
+        },
+        options: {
+          responsive:true,
+          plugins:{ legend:{ display:false } },
+          scales: block.chartType==='pie' ? {} : { y:{ beginAtZero:true } }
+        }
+      });
+    } catch(err){
+      console.error('Chart render failed for block', block.id, err);
+    }
+  });
+}
+
+function renderOutline(root){
+  const list = root.querySelector('#outlineList');
+  if(!list) return;
+  if(BuilderState.blocks.length === 0){
+    list.innerHTML = `<li class="outline-empty">No blocks yet — add one above.</li>`;
+    return;
+  }
+  list.innerHTML = BuilderState.blocks.map(b => {
+    const label = blockOutlineLabel(b);
+    return `<li class="outline-item ${b.id===_selectedBlockId?'active':''}" data-outline-id="${b.id}">
+      <span class="outline-type">${b.type}</span><span class="outline-label">${escapeHtml(label)}</span>
+    </li>`;
+  }).join('');
+  list.querySelectorAll('[data-outline-id]').forEach(li => {
+    li.addEventListener('click', () => {
+      selectBlock(li.dataset.outlineId, root);
+      root.querySelector(`[data-block-id="${li.dataset.outlineId}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
+    });
+  });
+}
+
+function blockOutlineLabel(b){
+  if(b.type==='heading') return b.text || 'Heading';
+  if(b.type==='text') return (b.html||'').replace(/<[^>]+>/g,'').slice(0,30) || 'Text';
+  if(b.type==='table') return `Table (${b.rows.length}×${b.rows[0]?.length||0})`;
+  if(b.type==='chart') return `Chart (${b.chartType})`;
+  if(b.type==='kpi') return 'Stat row';
+  if(b.type==='image') return 'Image';
+  if(b.type==='divider') return 'Divider';
+  if(b.type==='pagebreak') return 'Page break';
+  if(b.type==='coverpage') return b.title || 'Cover page';
+  if(b.type==='section-numbered') return `${b.number}. ${b.text || 'Section'}`;
+  if(b.type==='appendix') return b.label || 'Appendix';
+  return b.type;
+}
+
+function renderSources(root){
+  const list = root.querySelector('#sourceList');
+  if(!list) return;
+  list.innerHTML = BuilderState.sources.map(s => `
+    <li class="source-item" data-source-id="${s.id}">
+      <span class="src-icon">${s.type==='spreadsheet' ? '▦' : '▤'}</span>
+      <span class="src-name">${escapeHtml(s.fileName)}</span>
+      <button class="src-remove" data-remove-source="${s.id}" title="Remove">✕</button>
+    </li>
+  `).join('');
+
+  list.querySelectorAll('[data-source-id]').forEach(li => {
+    li.addEventListener('click', (e) => {
+      if(e.target.closest('[data-remove-source]')) return;
+      openImportModal(li.dataset.sourceId, root);
+    });
+  });
+  list.querySelectorAll('[data-remove-source]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      BuilderState.sources = BuilderState.sources.filter(s => s.id !== btn.dataset.removeSource);
+      renderSources(root);
+    });
+  });
+}
+
+// ---------------------------------------------------------------
+// EVENTS
+// ---------------------------------------------------------------
+
+function bindBuilderEvents(root, user){
+  root.querySelector('#backToDash').addEventListener('click', () => Router.navigate('/dashboard'));
+
+  root.querySelector('#reportTitle').addEventListener('input', (e) => {
+    BuilderState.title = e.target.value;
+    scheduleAutosave(root, user);
+  });
+
+  // File import
+  const dropzone = root.querySelector('#dropzone');
+  const fileInput = root.querySelector('#fileInput');
+  dropzone.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async (e) => {
+    await ingestFiles(e.target.files, root);
+    fileInput.value = '';
+  });
+  ['dragover','dragleave','drop'].forEach(evt => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.toggle('dragover', evt === 'dragover');
+    });
+  });
+  dropzone.addEventListener('drop', async (e) => {
+    await ingestFiles(e.dataTransfer.files, root);
+  });
+
+  // Add block buttons
+  root.querySelectorAll('[data-add-block]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const block = newBlock(btn.dataset.addBlock);
+      if(block.type === 'section-numbered'){
+        block.number = BuilderState.blocks.filter(b=>b.type==='section-numbered').length + 1;
+      }
+      BuilderState.blocks.push(block);
+      renderPaper(root);
+      selectBlock(block.id, root);
+      scheduleAutosave(root, user);
+    });
+  });
+
+  // Save
+  root.querySelector('#btnSave').addEventListener('click', () => saveNow(root, user, true));
+
+  // Export menu
+  const exportBtn = root.querySelector('#btnExport');
+  const exportMenu = root.querySelector('#exportMenu');
+  exportBtn.addEventListener('click', (e) => { e.stopPropagation(); exportMenu.hidden = !exportMenu.hidden; });
+  // Use a root-scoped capture listener instead of a document listener so it doesn't
+  // accumulate across re-renders (root.innerHTML is cleared on every navigation/re-render).
+  root.addEventListener('click', (e) => {
+    if(!exportMenu.hidden && !e.target.closest('.export-menu-wrap')) exportMenu.hidden = true;
+  });
+  exportMenu.querySelectorAll('[data-export]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      exportMenu.hidden = true;
+      await handleExportRequest(btn.dataset.export, root, user);
+    });
+  });
+
+  // Click on empty paper area deselects
+  root.querySelector('#paper').addEventListener('click', (e) => {
+    if(e.target.id === 'paper' || e.target.id === 'paperBlocks'){
+      selectBlock(null, root);
+    }
+  });
+}
+
+// Only fields with a data-placeholder attribute (currently just the cover
+// page's author field) show placeholder text when empty — most contenteditable
+// fields always have starter text from newBlock() so this never applies to them.
+function toggleEmptyPlaceholder(editable){
+  if(!editable.dataset.placeholder) return;
+  editable.classList.toggle('empty-placeholder', editable.textContent.trim() === '');
+}
+
+function attachBlockHandlers(root){
+  const blocks = root.querySelectorAll('.block-wrap');
+  blocks.forEach(el => {
+    const id = el.dataset.blockId;
+
+    el.addEventListener('click', (e) => {
+      if(e.target.closest('.block-toolbar')) return;
+      selectBlock(id, root);
+    });
+
+    // Toolbar actions
+    el.querySelector('[data-act="up"]')?.addEventListener('click', (e) => { e.stopPropagation(); moveBlock(id, -1, root); });
+    el.querySelector('[data-act="down"]')?.addEventListener('click', (e) => { e.stopPropagation(); moveBlock(id, 1, root); });
+    el.querySelector('[data-act="dup"]')?.addEventListener('click', (e) => { e.stopPropagation(); duplicateBlock(id, root); });
+    el.querySelector('[data-act="del"]')?.addEventListener('click', (e) => { e.stopPropagation(); deleteBlock(id, root); });
+
+    // Drag reorder
+    el.addEventListener('dragstart', () => { el.classList.add('drag-ghost'); window.__dragBlockId = id; });
+    el.addEventListener('dragend', () => { el.classList.remove('drag-ghost'); window.__dragBlockId = null; });
+    el.addEventListener('dragover', (e) => e.preventDefault());
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const fromId = window.__dragBlockId;
+      if(!fromId || fromId === id) return;
+      reorderBlocks(fromId, id, root);
+    });
+
+    // Inline editing -> sync to state on blur/input
+    el.querySelectorAll('[contenteditable="true"]').forEach(editable => {
+      toggleEmptyPlaceholder(editable); // set initial state on render
+      editable.addEventListener('input', () => {
+        syncBlockContentFromDOM(id, editable, root);
+        toggleEmptyPlaceholder(editable);
+      });
+      editable.addEventListener('blur', () => scheduleAutosave(root, Router.currentUser));
+    });
+
+    // Table cell edits
+    el.querySelectorAll('table.report-table [contenteditable="true"]').forEach(cell => {
+      cell.addEventListener('input', () => {
+        const block = BuilderState.blocks.find(b=>b.id===id);
+        const r = +cell.dataset.r, c = +cell.dataset.c;
+        block.rows[r][c] = cell.textContent;
+      });
+    });
+
+    // Image upload
+    el.querySelector('[data-act="upload-image"]')?.addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = 'image/*';
+      input.onchange = () => {
+        const file = input.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const block = BuilderState.blocks.find(b=>b.id===id);
+          block.src = e.target.result;
+          renderPaper(root);
+          selectBlock(id, root);
+          scheduleAutosave(root, Router.currentUser);
+        };
+        reader.readAsDataURL(file);
+      };
+      input.click();
+    });
+  });
+}
+
+function syncBlockContentFromDOM(blockId, editable, root){
+  const block = BuilderState.blocks.find(b=>b.id===blockId);
+  if(!block) return;
+  const field = editable.dataset.field;
+
+  // kpi items are addressed by index within block.items; everything else is
+  // a direct property on the block. Check for data-idx specifically rather
+  // than just the field name, since 'label' is also used by the (index-less)
+  // appendix block.
+  if(editable.dataset.idx !== undefined && block.items){
+    const idx = +editable.dataset.idx;
+    block.items[idx][field] = editable.textContent;
+  } else if(field === 'html'){
+    block[field] = editable.innerHTML;
+  } else if(field){
+    // text, title, subtitle, author, date, label (appendix), etc. — all plain text fields
+    block[field] = editable.textContent;
+  }
+  renderOutline(root);
+}
+
+function selectBlock(id, root){
+  _selectedBlockId = id;
+  root.querySelectorAll('.block-wrap').forEach(el => el.classList.toggle('selected', el.dataset.blockId === id));
+  root.querySelectorAll('.outline-item').forEach(el => el.classList.toggle('active', el.dataset.outlineId === id));
+  renderInspector(root);
+}
+
+function moveBlock(id, dir, root){
+  const idx = BuilderState.blocks.findIndex(b=>b.id===id);
+  const newIdx = idx + dir;
+  if(newIdx < 0 || newIdx >= BuilderState.blocks.length) return;
+  [BuilderState.blocks[idx], BuilderState.blocks[newIdx]] = [BuilderState.blocks[newIdx], BuilderState.blocks[idx]];
+  renderPaper(root);
+  selectBlock(id, root);
+  scheduleAutosave(root, Router.currentUser);
+}
+
+function duplicateBlock(id, root){
+  const idx = BuilderState.blocks.findIndex(b=>b.id===id);
+  const copy = JSON.parse(JSON.stringify(BuilderState.blocks[idx]));
+  copy.id = uid('blk');
+  BuilderState.blocks.splice(idx+1, 0, copy);
+  renderPaper(root);
+  selectBlock(copy.id, root);
+  scheduleAutosave(root, Router.currentUser);
+}
+
+function deleteBlock(id, root){
+  BuilderState.blocks = BuilderState.blocks.filter(b=>b.id!==id);
+  if(_selectedBlockId === id) _selectedBlockId = null;
+  renderPaper(root);
+  renderInspector(root);
+  scheduleAutosave(root, Router.currentUser);
+}
+
+function reorderBlocks(fromId, toId, root){
+  const fromIdx = BuilderState.blocks.findIndex(b=>b.id===fromId);
+  const toIdx = BuilderState.blocks.findIndex(b=>b.id===toId);
+  const [item] = BuilderState.blocks.splice(fromIdx, 1);
+  BuilderState.blocks.splice(toIdx, 0, item);
+  renderPaper(root);
+  selectBlock(fromId, root);
+  scheduleAutosave(root, Router.currentUser);
+}
+
+// ---------------------------------------------------------------
+// INSPECTOR
+// ---------------------------------------------------------------
+
+function renderInspector(root){
+  const content = root.querySelector('#inspectorContent');
+  const block = BuilderState.blocks.find(b=>b.id===_selectedBlockId);
+  if(!block){
+    content.innerHTML = `<div class="inspector-empty">Select a block on the page to edit its content and style.</div>`;
+    return;
+  }
+
+  let extra = '';
+  if(block.type === 'heading'){
+    extra = `
+      <div class="insp-group">
+        <div class="insp-label">Heading size</div>
+        <div class="insp-row">
+          <button class="insp-btn ${block.level==='h1'?'active':''}" data-set-level="h1">Large</button>
+          <button class="insp-btn ${block.level==='h2'?'active':''}" data-set-level="h2">Medium</button>
+          <button class="insp-btn ${block.level==='h3'?'active':''}" data-set-level="h3">Small</button>
+        </div>
+      </div>`;
+  }
+  if(block.type === 'chart'){
+    extra = `
+      <div class="insp-group">
+        <div class="insp-label">Chart type</div>
+        <div class="insp-row">
+          <button class="insp-btn ${block.chartType==='bar'?'active':''}" data-set-chart="bar">Bar</button>
+          <button class="insp-btn ${block.chartType==='line'?'active':''}" data-set-chart="line">Line</button>
+          <button class="insp-btn ${block.chartType==='pie'?'active':''}" data-set-chart="pie">Pie</button>
+        </div>
+      </div>
+      <div class="insp-group">
+        <div class="insp-label">Color</div>
+        <div class="insp-color-row">
+          ${['#4A5FE8','#1F9D6B','#D6483E','#B8780A','#1B1D23'].map(c=>`<div class="insp-swatch ${block.color===c?'active':''}" data-set-color="${c}" style="background:${c}"></div>`).join('')}
+        </div>
+      </div>
+      <div class="insp-group">
+        <div class="insp-label">Data (label:value per line)</div>
+        <textarea rows="5" id="chartDataInput" style="width:100%; font-family:var(--font-mono); font-size:12px; padding:8px; border:1px solid var(--border); border-radius:6px;">${block.labels.map((l,i)=>`${l}:${block.values[i]}`).join('\n')}</textarea>
+      </div>`;
+  }
+  if(block.type === 'table'){
+    extra = `
+      <div class="insp-group">
+        <div class="insp-label">Rows / columns</div>
+        <div class="insp-row">
+          <button class="insp-btn" data-table-act="add-row">+ Row</button>
+          <button class="insp-btn" data-table-act="add-col">+ Column</button>
+        </div>
+        <div class="insp-row" style="margin-top:6px;">
+          <button class="insp-btn" data-table-act="del-row">− Row</button>
+          <button class="insp-btn" data-table-act="del-col">− Column</button>
+        </div>
+      </div>`;
+  }
+  if(block.type === 'kpi'){
+    extra = `
+      <div class="insp-group">
+        <div class="insp-label">Stat count</div>
+        <div class="insp-row">
+          <button class="insp-btn" data-kpi-act="add">+ Add stat</button>
+          <button class="insp-btn" data-kpi-act="remove">− Remove last</button>
+        </div>
+      </div>`;
+  }
+  if(block.type === 'section-numbered'){
+    extra = `
+      <div class="insp-group">
+        <div class="insp-label">Number</div>
+        <p class="muted" style="margin:0 0 10px; font-size:12.5px; line-height:1.5;">Reordering or deleting sections won't renumber the rest automatically — use this when you need the numbers to match the current order.</p>
+        <button class="insp-btn" data-section-act="renumber" style="width:100%;">Renumber all sections</button>
+      </div>`;
+  }
+
+  content.innerHTML = `
+    <div class="insp-group">
+      <div class="insp-label">Block type</div>
+      <p class="muted" style="margin:0; font-size:13px;">${block.type.charAt(0).toUpperCase()+block.type.slice(1)}</p>
+    </div>
+    ${extra}
+    <button class="btn btn-danger-ghost insp-delete-block" id="inspDeleteBlock">Delete block</button>
+  `;
+
+  content.querySelectorAll('[data-set-level]').forEach(btn=>{
+    btn.addEventListener('click', () => { block.level = btn.dataset.setLevel; renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser); });
+  });
+  content.querySelectorAll('[data-set-chart]').forEach(btn=>{
+    btn.addEventListener('click', () => { block.chartType = btn.dataset.setChart; renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser); });
+  });
+  content.querySelectorAll('[data-set-color]').forEach(btn=>{
+    btn.addEventListener('click', () => { block.color = btn.dataset.setColor; renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser); });
+  });
+  content.querySelector('#chartDataInput')?.addEventListener('change', (e) => {
+    const lines = e.target.value.split('\n').filter(l=>l.trim());
+    block.labels = lines.map(l => l.split(':')[0].trim());
+    block.values = lines.map(l => parseFloat(l.split(':')[1]) || 0);
+    renderPaper(root);
+    scheduleAutosave(root, Router.currentUser);
+  });
+  content.querySelector('[data-table-act="add-row"]')?.addEventListener('click', () => {
+    block.rows.push(new Array(block.rows[0].length).fill('—'));
+    renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser);
+  });
+  content.querySelector('[data-table-act="del-row"]')?.addEventListener('click', () => {
+    if(block.rows.length > 2) block.rows.pop();
+    renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser);
+  });
+  content.querySelector('[data-table-act="add-col"]')?.addEventListener('click', () => {
+    block.rows.forEach(r => r.push('—'));
+    renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser);
+  });
+  content.querySelector('[data-table-act="del-col"]')?.addEventListener('click', () => {
+    if(block.rows[0].length > 1) block.rows.forEach(r => r.pop());
+    renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser);
+  });
+  content.querySelector('[data-kpi-act="add"]')?.addEventListener('click', () => {
+    block.items.push({label:'New stat', value:'0'});
+    renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser);
+  });
+  content.querySelector('[data-kpi-act="remove"]')?.addEventListener('click', () => {
+    if(block.items.length > 1) block.items.pop();
+    renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser);
+  });
+  content.querySelector('[data-section-act="renumber"]')?.addEventListener('click', () => {
+    let n = 1;
+    BuilderState.blocks.filter(b=>b.type==='section-numbered').forEach(b => { b.number = n++; });
+    renderPaper(root); selectBlock(block.id, root); scheduleAutosave(root, Router.currentUser);
+    showToast('Sections renumbered', 'success');
+  });
+  content.querySelector('#inspDeleteBlock').addEventListener('click', () => deleteBlock(block.id, root));
+}
+
+// ---------------------------------------------------------------
+// IMPORT FLOW
+// ---------------------------------------------------------------
+
+async function ingestFiles(fileList, root){
+  if(!fileList.length) return;
+  showToast('Reading file…');
+  const parsed = await Importers.handleFiles(fileList);
+  parsed.forEach(src => BuilderState.sources.push(src));
+  renderSources(root);
+  if(parsed.length) {
+    showToast(`Imported ${parsed.length} file${parsed.length>1?'s':''}`, 'success');
+    openImportModal(parsed[0].id, root);
+  }
+}
+
+function openImportModal(sourceId, root){
+  const source = BuilderState.sources.find(s=>s.id===sourceId);
+  if(!source) return;
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+
+  let body = '';
+  if(source.type === 'spreadsheet'){
+    body = `
+      <h3 style="margin:0 0 6px;">Insert from ${escapeHtml(source.fileName)}</h3>
+      <p class="muted" style="font-size:13px; margin:0 0 18px;">Choose a sheet to insert as a table in your report.</p>
+      <div class="flex-col gap-8">
+        ${source.sheets.map((sheet,i) => `
+          <button class="insp-btn" style="text-align:left; padding:12px 14px;" data-insert-sheet="${i}">
+            <strong>${escapeHtml(sheet.name)}</strong> — ${sheet.rows.length} rows × ${sheet.rows[0]?.length||0} columns
+          </button>
+        `).join('')}
+      </div>
+    `;
+  } else {
+    body = `
+      <h3 style="margin:0 0 6px;">Insert from ${escapeHtml(source.fileName)}</h3>
+      <p class="muted" style="font-size:13px; margin:0 0 18px;">${source.blocks.length} blocks found (headings, paragraphs, tables). Insert all, or pick individually below.</p>
+      <button class="btn btn-primary btn-block" data-insert-all-doc style="margin-bottom:14px;">Insert all ${source.blocks.length} blocks</button>
+      <div class="flex-col gap-8" style="max-height:280px; overflow:auto;">
+        ${source.blocks.map((b,i) => `
+          <button class="insp-btn" style="text-align:left; padding:10px 12px;" data-insert-docblock="${i}">
+            <span class="outline-type" style="display:block; margin-bottom:3px;">${b.type}</span>
+            ${escapeHtml((b.text || b.html || '').replace(/<[^>]+>/g,'').slice(0,60))}…
+          </button>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  overlay.innerHTML = `<div class="modal">${body}<button class="btn btn-ghost btn-block" style="margin-top:14px;" id="modalClose">Close</button></div>`;
+  document.body.appendChild(overlay);
+
+  overlay.querySelector('#modalClose').addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', (e) => { if(e.target === overlay) overlay.remove(); });
+
+  overlay.querySelectorAll('[data-insert-sheet]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sheet = source.sheets[+btn.dataset.insertSheet];
+      BuilderState.blocks.push({ id: uid('blk'), type:'table', rows: sheet.rows });
+      renderPaper(root);
+      scheduleAutosave(root, Router.currentUser);
+      overlay.remove();
+      showToast('Table inserted', 'success');
+    });
+  });
+
+  overlay.querySelectorAll('[data-insert-docblock]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      insertImportedBlock(source.blocks[+btn.dataset.insertDocblock]);
+      renderPaper(root);
+      scheduleAutosave(root, Router.currentUser);
+      overlay.remove();
+      showToast('Block inserted', 'success');
+    });
+  });
+
+  overlay.querySelector('[data-insert-all-doc]')?.addEventListener('click', () => {
+    source.blocks.forEach(b => insertImportedBlock(b));
+    renderPaper(root);
+    scheduleAutosave(root, Router.currentUser);
+    overlay.remove();
+    showToast('All blocks inserted', 'success');
+  });
+}
+
+function insertImportedBlock(b){
+  if(b.type === 'heading') BuilderState.blocks.push({ id: uid('blk'), type:'heading', level: b.level, text: b.text });
+  if(b.type === 'text') BuilderState.blocks.push({ id: uid('blk'), type:'text', html: b.html });
+  if(b.type === 'table') BuilderState.blocks.push({ id: uid('blk'), type:'table', rows: b.rows });
+}
+
+// ---------------------------------------------------------------
+// AUTOSAVE
+// ---------------------------------------------------------------
+
+function scheduleAutosave(root, user){
+  clearTimeout(_saveTimer);
+  const indicator = root.querySelector('#saveIndicator');
+  if(indicator) indicator.textContent = 'Unsaved changes…';
+  _saveTimer = setTimeout(() => saveNow(root, user, false), 1200);
+}
+
+async function saveNow(root, user, manual){
+  const { data } = await Backend.saveReport(user.id, BuilderState);
+  BuilderState.id = data.id;
+  BuilderState.createdAt = data.createdAt;
+  const indicator = root.querySelector('#saveIndicator');
+  if(indicator) indicator.textContent = `Saved ${new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`;
+  if(manual) showToast('Report saved', 'success');
+}
+/* ============================================================
+   IMPORTERS — Excel/CSV → tables, Word → structured content
+   ============================================================ */
+
+const Importers = {
+
+  async handleFiles(fileList){
+    const results = [];
+    for(const file of fileList){
+      const ext = file.name.split('.').pop().toLowerCase();
+      try{
+        if(['xlsx','xls','csv'].includes(ext)){
+          if(typeof XLSX === 'undefined'){
+            showToast('Spreadsheet import tool failed to load — check your connection and reload the page.', 'error');
+            continue;
+          }
+          results.push(await this.parseSpreadsheet(file));
+        } else if(ext === 'docx'){
+          if(typeof mammoth === 'undefined'){
+            showToast('Word import tool failed to load — check your connection and reload the page.', 'error');
+            continue;
+          }
+          results.push(await this.parseWord(file));
+        } else {
+          showToast(`Unsupported file type: .${ext}`, 'error');
+        }
+      } catch(err){
+        console.error(err);
+        showToast(`Couldn't read ${file.name} — the file may be corrupted or in an unexpected format.`, 'error');
+      }
+    }
+    return results;
+  },
+
+  parseSpreadsheet(file){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try{
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type:'array' });
+          const sheets = workbook.SheetNames.map(name => {
+            const sheet = workbook.Sheets[name];
+            const rows = XLSX.utils.sheet_to_json(sheet, { header:1, defval:'' });
+            return { name, rows: rows.filter(r => r.some(cell => String(cell).trim() !== '')) };
+          }).filter(s => s.rows.length > 0);
+
+          resolve({
+            id: uid('src'),
+            type: 'spreadsheet',
+            fileName: file.name,
+            sheets,
+          });
+        } catch(err){ reject(err); }
+      };
+      reader.onerror = reject;
+      reader.readAsArrayBuffer(file);
+    });
+  },
+
+  parseWord(file){
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try{
+          const result = await mammoth.convertToHtml({ arrayBuffer: e.target.result });
+          const parsed = this.htmlToBlocks(result.value);
+          resolve({
+            id: uid('src'),
+            type: 'document',
+            fileName: file.name,
+            blocks: parsed,
+          });
+        } catch(err){ reject(err); }
+      };
+      reader.onerror = reject;
+      reader.readAsArrayBuffer(file);
+    });
+  },
+
+  // Converts mammoth's HTML output into our block schema
+  htmlToBlocks(html){
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    const blocks = [];
+    container.childNodes.forEach(node => {
+      if(node.nodeType !== 1) return;
+      const tag = node.tagName.toLowerCase();
+      if(['h1','h2','h3'].includes(tag)){
+        blocks.push({ type:'heading', level: tag, text: node.textContent });
+      } else if(tag === 'p' && node.textContent.trim()){
+        blocks.push({ type:'text', html: node.innerHTML });
+      } else if(tag === 'table'){
+        const rows = Array.from(node.querySelectorAll('tr')).map(tr =>
+          Array.from(tr.querySelectorAll('td,th')).map(td => td.textContent.trim())
+        );
+        if(rows.length) blocks.push({ type:'table', rows });
+      } else if(tag === 'ul' || tag === 'ol'){
+        const items = Array.from(node.querySelectorAll('li')).map(li=>li.textContent);
+        blocks.push({ type:'text', html: `<ul>${items.map(i=>`<li>${escapeHtml(i)}</li>`).join('')}</ul>` });
+      }
+    });
+    return blocks;
+  },
+};
+/* ============================================================
+   EXPORTERS — PDF / Word / Excel
+   Every export consumes one report allowance (free slot or
+   credit) before generating the file.
+   ============================================================ */
+
+async function handleExportRequest(format, root, user){
+  // Check (but don't yet consume) the user's allowance before doing any work.
+  const { data: usage, error: usageError } = await Backend.getUsageSummary(user.id);
+  if(usageError){
+    showToast('Something went wrong checking your report allowance.', 'error');
+    return;
+  }
+  const hasAllowance = usage.freeRemaining > 0 || usage.credits > 0;
+  if(!hasAllowance){
+    showOutOfCreditsModal(root);
+    return;
+  }
+
+  // Verify required libraries are actually loaded before spending the user's credit.
+  const LIBS = { pdf: ['jspdf','html2canvas'], docx: ['docx','saveAs'], xlsx: ['XLSX','saveAs'] };
+  const missing = (LIBS[format]||[]).filter(name => typeof window[name] === 'undefined');
+  if(missing.length){
+    showToast('Export tool failed to load — check your connection and reload the page.', 'error');
+    return;
+  }
+
+  try{
+    if(format === 'pdf') await exportToPDF();
+    if(format === 'docx') await exportToDocx();
+    if(format === 'xlsx') await exportToXlsx();
+  } catch(err){
+    console.error(err);
+    showToast('Export failed — nothing was charged. Please try again.', 'error');
+    return; // allowance NOT consumed since the export never actually succeeded
+  }
+
+  // Only now, after a successful export, actually spend the free slot / credit.
+  const { data, error } = await Backend.consumeReportAllowance(user.id);
+  if(error){
+    // Extremely unlikely race (e.g. allowance used in another tab between check and now).
+    showToast('Export downloaded, but we could not record usage — contact support if this repeats.', 'error');
+  } else {
+    showToast(data.source === 'free' ? 'Exported using your free report this month.' : 'Exported using 1 report credit.', 'success');
+  }
+
+  // refresh credit display in topbar
+  const { data: refreshedUser } = await Backend.getCurrentUser();
+  Router.currentUser = refreshedUser;
+  root.querySelector('.nav-credits').innerHTML = `${creditIconSmall()} ${refreshedUser.credits} credit${refreshedUser.credits===1?'':'s'}`;
+}
+
+function showOutOfCreditsModal(root){
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal text-center">
+      <h3 style="margin:0 0 8px;">You're out of report exports</h3>
+      <p class="muted" style="font-size:14px; margin:0 0 22px;">You've used your free report this month and have no credits left. Buy a pack to keep exporting.</p>
+      <button class="btn btn-primary btn-block btn-lg" id="goBilling">Buy report credits</button>
+      <button class="btn btn-ghost btn-block" id="closeModal" style="margin-top:8px;">Not now</button>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  overlay.querySelector('#goBilling').addEventListener('click', () => { overlay.remove(); Router.navigate('/billing'); });
+  overlay.querySelector('#closeModal').addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('click', (e) => { if(e.target===overlay) overlay.remove(); });
+}
+
+// ---------------- PDF ----------------
+async function exportToPDF(){
+  const paper = document.getElementById('paper');
+  // Temporarily clear selection styling so it doesn't show in the export
+  const prevSelected = paper.querySelector('.selected');
+  prevSelected?.classList.remove('selected');
+  paper.querySelectorAll('.block-toolbar').forEach(t => t.style.display = 'none');
+
+  const canvas = await html2canvas(paper, { scale: 2, backgroundColor: '#ffffff' });
+  paper.querySelectorAll('.block-toolbar').forEach(t => t.style.display = '');
+  if(prevSelected) prevSelected.classList.add('selected');
+
+  const imgData = canvas.toDataURL('image/jpeg', 0.95);
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p', 'pt', 'a4');
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const imgWidth = pageWidth;
+  const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+  let heightLeft = imgHeight;
+  let position = 0;
+
+  pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+  heightLeft -= pageHeight;
+
+  while(heightLeft > 0){
+    position = heightLeft - imgHeight;
+    pdf.addPage();
+    pdf.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+  }
+
+  pdf.save(`${sanitizeFilename(BuilderState.title)}.pdf`);
+}
+
+// ---------------- WORD (.docx) ----------------
+async function exportToDocx(){
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, Table, TableRow, TableCell, WidthType } = window.docx;
+
+  const children = [];
+
+  BuilderState.blocks.forEach(block => {
+    switch(block.type){
+      case 'heading': {
+        const map = { h1: HeadingLevel.HEADING_1, h2: HeadingLevel.HEADING_2, h3: HeadingLevel.HEADING_3 };
+        children.push(new Paragraph({ text: block.text, heading: map[block.level] || HeadingLevel.HEADING_2 }));
+        break;
+      }
+      case 'text': {
+        const plain = block.html.replace(/<[^>]+>/g, '');
+        children.push(new Paragraph({ children: [new TextRun(plain)] }));
+        break;
+      }
+      case 'table': {
+        const rows = block.rows.map((r, ri) => new TableRow({
+          children: r.map(cell => new TableCell({
+            width: { size: 100/r.length, type: WidthType.PERCENTAGE },
+            children: [new Paragraph({ children:[new TextRun({ text: String(cell), bold: ri===0 })] })],
+          }))
+        }));
+        children.push(new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE } }));
+        children.push(new Paragraph({ text: '' }));
+        break;
+      }
+      case 'kpi': {
+        const line = block.items.map(i => `${i.label}: ${i.value}`).join('   |   ');
+        children.push(new Paragraph({ children:[new TextRun({ text: line, bold:true })] }));
+        break;
+      }
+      case 'divider':
+        children.push(new Paragraph({ text: '___________________________' }));
+        break;
+      case 'pagebreak':
+        children.push(new Paragraph({ children:[], pageBreakBefore:true }));
+        break;
+      case 'image':
+        if(block.src){
+          // docx requires raw bytes; convert data URL
+          children.push(new Paragraph({ text:'[Image embedded — open in Reportcraft to view inline]' }));
+        }
+        break;
+      case 'chart':
+        children.push(new Paragraph({ children:[new TextRun({ text:`[Chart: ${block.labels.join(', ')}]`, italics:true })] }));
+        break;
+      case 'coverpage': {
+        children.push(new Paragraph({ text: block.title, heading: HeadingLevel.TITLE }));
+        if(block.subtitle) children.push(new Paragraph({ children:[new TextRun({ text: block.subtitle, italics:true })] }));
+        const metaParts = [block.author, block.date].filter(Boolean).join('   ·   ');
+        if(metaParts) children.push(new Paragraph({ children:[new TextRun({ text: metaParts, size: 20 })] }));
+        children.push(new Paragraph({ children:[], pageBreakBefore:true }));
+        break;
+      }
+      case 'section-numbered':
+        children.push(new Paragraph({ text: `${block.number}. ${block.text}`, heading: HeadingLevel.HEADING_1 }));
+        break;
+      case 'appendix': {
+        const plain = block.html.replace(/<[^>]+>/g, '');
+        children.push(new Paragraph({ text: block.label, heading: HeadingLevel.HEADING_3 }));
+        children.push(new Paragraph({ children:[new TextRun(plain)] }));
+        break;
+      }
+    }
+  });
+
+  const doc = new Document({ sections: [{ children }] });
+  const blob = await Packer.toBlob(doc);
+  saveAs(blob, `${sanitizeFilename(BuilderState.title)}.docx`);
+}
+
+// ---------------- EXCEL (.xlsx) ----------------
+async function exportToXlsx(){
+  const wb = XLSX.utils.book_new();
+  const tableBlocks = BuilderState.blocks.filter(b => b.type === 'table');
+  const kpiBlocks = BuilderState.blocks.filter(b => b.type === 'kpi');
+
+  if(tableBlocks.length === 0 && kpiBlocks.length === 0){
+    // fall back: export an outline of the report content
+    const outline = BuilderState.blocks.map(b => [b.type, blockOutlineLabel(b)]);
+    const ws = XLSX.utils.aoa_to_sheet([['Block type','Content'], ...outline]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Report');
+  } else {
+    tableBlocks.forEach((b, i) => {
+      const ws = XLSX.utils.aoa_to_sheet(b.rows);
+      XLSX.utils.book_append_sheet(wb, ws, `Table ${i+1}`);
+    });
+    if(kpiBlocks.length){
+      const rows = [['Label','Value']];
+      kpiBlocks.forEach(b => b.items.forEach(item => rows.push([item.label, item.value])));
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, 'Stats');
+    }
+  }
+
+  XLSX.writeFile(wb, `${sanitizeFilename(BuilderState.title)}.xlsx`);
+}
+
+function sanitizeFilename(name){
+  return (name || 'report').replace(/[^a-z0-9\-_ ]/gi, '').trim().replace(/\s+/g, '-') || 'report';
+}
+/* ============================================================
+   MAIN — route registration & app boot
+   ============================================================ */
+
+Router.register('landing', PageLanding);
+Router.register('login', PageLogin);
+Router.register('signup', PageSignup);
+Router.register('dashboard', PageDashboard);
+Router.register('builder', PageBuilder);
+Router.register('billing', PageBilling);
+Router.register('admin', PageAdmin);
+Router.register('team', PageTeam);
+
+Router.start();
+</script>
+</body>
+</html>
